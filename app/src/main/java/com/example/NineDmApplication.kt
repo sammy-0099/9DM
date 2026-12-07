@@ -42,6 +42,7 @@ class AppContainer(application: Application) {
     )
 
     val deviceMediaRepository = DeviceMediaRepository(application, localMediaDao)
+    val phoneFileExplorerRepository = com.example.media.PhoneFileExplorerRepository(application)
     val playerControllerManager = PlayerControllerManager(application, media3DownloadHub)
 }
 

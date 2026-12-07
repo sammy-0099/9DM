@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -37,6 +38,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -44,6 +48,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -66,12 +71,15 @@ fun NewDownloadSheet(
     inspectionState: LinkInspectionUiState,
     onInspectUrl: (url: String, userAgent: String, referer: String) -> Unit,
     onStartDownload: (StreamInspectionResult, String, HlsQualityVariant?) -> Unit,
+    onBatchDownload: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val clipboard = LocalClipboardManager.current
 
+    var mode by remember { mutableIntStateOf(0) } // 0 = Único, 1 = Lote
     var urlText by remember(initialUrl) { mutableStateOf(initialUrl) }
+    var batchText by remember { mutableStateOf("") }
     var customTitle by remember { mutableStateOf("") }
     var selectedVariant by remember { mutableStateOf<HlsQualityVariant?>(null) }
     var showAdvanced by remember { mutableStateOf(false) }
@@ -100,281 +108,291 @@ fun NewDownloadSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
+                .padding(horizontal = 16.dp)
                 .navigationBarsPadding()
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .padding(bottom = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text(
-                text = "Novo Download",
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = "Suporte nativo a vídeos MP4 diretos, áudios e streams HLS (.m3u8) com seleção de resolução.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            OutlinedTextField(
-                value = urlText,
-                onValueChange = { urlText = it },
-                label = { Text("URL do vídeo ou stream (.mp4 / .m3u8)") },
-                placeholder = { Text("https://exemplo.com/video.mp4 ou playlist.m3u8") },
-                leadingIcon = { Icon(Icons.Rounded.Link, contentDescription = null) },
-                trailingIcon = {
-                    if (urlText.isNotBlank()) {
-                        IconButton(onClick = { urlText = "" }) {
-                            Icon(Icons.Rounded.Clear, contentDescription = "Limpar URL")
-                        }
-                    }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("download_url_input")
-            )
-
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                FilledTonalButton(
-                    onClick = {
-                        val clip = clipboard.getText()?.text?.trim().orEmpty()
-                        if (clip.isNotBlank()) {
-                            urlText = clip
+                Text(
+                    text = "Novo Download",
+                    style = MaterialTheme.typography.titleLarge
+                )
+                FormatBadge(format = DownloadFormat.MP4, qualityLabel = "HLS")
+            }
+
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                SegmentedButton(
+                    selected = mode == 0,
+                    onClick = { mode = 0 },
+                    shape = SegmentedButtonDefaults.itemShape(0, 2),
+                    icon = { Icon(Icons.Rounded.Link, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                ) { Text("Link Único") }
+                SegmentedButton(
+                    selected = mode == 1,
+                    onClick = { mode = 1 },
+                    shape = SegmentedButtonDefaults.itemShape(1, 2),
+                    icon = { Icon(Icons.Rounded.PlaylistAdd, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                ) { Text("Vários Links") }
+            }
+
+            if (mode == 1) {
+                OutlinedTextField(
+                    value = batchText,
+                    onValueChange = { batchText = it },
+                    label = { Text("Links (.mp4 ou .m3u8, um por linha)") },
+                    minLines = 4,
+                    maxLines = 7,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilledTonalButton(
+                        onClick = {
+                            val clip = clipboard.getText()?.text?.trim().orEmpty()
+                            if (clip.isNotBlank()) batchText = clip
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(46.dp)
+                    ) {
+                        Icon(Icons.Rounded.ContentPaste, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Colar")
+                    }
+                    Button(
+                        onClick = {
+                            onBatchDownload(batchText)
+                            onDismiss()
+                        },
+                        enabled = batchText.isNotBlank(),
+                        modifier = Modifier
+                            .weight(1.3f)
+                            .height(46.dp)
+                    ) {
+                        Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Baixar Tudo")
+                    }
+                }
+            } else {
+                OutlinedTextField(
+                    value = urlText,
+                    onValueChange = { urlText = it },
+                    label = { Text("URL (.mp4 / .m3u8)") },
+                    leadingIcon = { Icon(Icons.Rounded.Link, contentDescription = null) },
+                    trailingIcon = {
+                        if (urlText.isNotBlank()) {
+                            IconButton(onClick = { urlText = "" }) {
+                                Icon(Icons.Rounded.Clear, contentDescription = "Limpar")
+                            }
                         }
                     },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .testTag("paste_clipboard_button")
-                ) {
-                    Icon(Icons.Rounded.ContentPaste, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Colar link")
-                }
-
-                Button(
-                    onClick = { onInspectUrl(urlText, userAgent, referer) },
-                    enabled = urlText.isNotBlank() && inspectionState !is LinkInspectionUiState.Loading,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .testTag("analyze_link_button")
-                ) {
-                    if (inspectionState is LinkInspectionUiState.Loading) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.onPrimary
-                        )
-                    } else {
-                        Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp))
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    Text("Analisar")
-                }
-            }
-
-            TextButton(
-                onClick = { showAdvanced = !showAdvanced },
-                modifier = Modifier.align(Alignment.Start)
-            ) {
-                Icon(
-                    imageVector = if (showAdvanced) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                    contentDescription = null
+                        .fillMaxWidth()
+                        .testTag("download_url_input")
                 )
-                Spacer(Modifier.width(4.dp))
-                Text("Cabeçalhos avançados (Referer / User-Agent)")
-            }
 
-            AnimatedVisibility(visible = showAdvanced) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
-                        value = referer,
-                        onValueChange = { referer = it },
-                        label = { Text("Referer (opcional)") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = userAgent,
-                        onValueChange = { userAgent = it },
-                        label = { Text("User-Agent") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            }
-
-            when (inspectionState) {
-                is LinkInspectionUiState.Error -> {
-                    Surface(
-                        color = MaterialTheme.colorScheme.error.copy(alpha = 0.14f),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilledTonalButton(
+                        onClick = {
+                            val clip = clipboard.getText()?.text?.trim().orEmpty()
+                            if (clip.isNotBlank()) urlText = clip
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(46.dp)
+                            .testTag("paste_clipboard_button")
                     ) {
-                        Row(
-                            modifier = Modifier.padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Icon(
-                                Icons.Rounded.ErrorOutline,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error
+                        Icon(Icons.Rounded.ContentPaste, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Colar")
+                    }
+
+                    Button(
+                        onClick = { onInspectUrl(urlText, userAgent, referer) },
+                        enabled = urlText.isNotBlank() && inspectionState !is LinkInspectionUiState.Loading,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(46.dp)
+                            .testTag("analyze_link_button")
+                    ) {
+                        if (inspectionState is LinkInspectionUiState.Loading) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onPrimary
                             )
-                            Text(
-                                text = inspectionState.message,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.error
-                            )
+                        } else {
+                            Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp))
                         }
+                        Spacer(Modifier.width(6.dp))
+                        Text("Analisar")
                     }
                 }
 
-                is LinkInspectionUiState.Ready -> {
-                    val info = inspectionState.result
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        shape = RoundedCornerShape(16.dp),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                TextButton(
+                    onClick = { showAdvanced = !showAdvanced },
+                    modifier = Modifier.align(Alignment.Start)
+                ) {
+                    Icon(
+                        imageVector = if (showAdvanced) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                        contentDescription = null
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text("Cabeçalhos (Referer / User-Agent)")
+                }
+
+                AnimatedVisibility(visible = showAdvanced) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = referer,
+                            onValueChange = { referer = it },
+                            label = { Text("Referer") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = userAgent,
+                            onValueChange = { userAgent = it },
+                            label = { Text("User-Agent") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+
+                when (inspectionState) {
+                    is LinkInspectionUiState.Error -> {
+                        Surface(
+                            color = MaterialTheme.colorScheme.error.copy(alpha = 0.14f),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                modifier = Modifier.padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                FormatBadge(
-                                    format = info.format,
-                                    qualityLabel = if (info.contentLength > 0) formatBytes(info.contentLength) else "Stream"
-                                )
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Icon(
-                                        Icons.Rounded.CheckCircle,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.tertiary,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Text(
-                                        text = if (info.supportsRange) "Retomável" else "Direto",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.tertiary
-                                    )
-                                }
+                                Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                                Text(inspectionState.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                             }
+                        }
+                    }
 
-                            OutlinedTextField(
-                                value = customTitle,
-                                onValueChange = { customTitle = it },
-                                label = { Text("Nome do arquivo salvo") },
-                                singleLine = true,
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("download_title_input")
-                            )
-
-                            if (info.format == DownloadFormat.HLS_M3U8 && info.hlsVariants.isNotEmpty()) {
+                    is LinkInspectionUiState.Ready -> {
+                        val info = inspectionState.result
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
                                 Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Icon(
-                                        Icons.Rounded.HighQuality,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.secondary,
-                                        modifier = Modifier.size(18.dp)
+                                    FormatBadge(
+                                        format = info.format,
+                                        qualityLabel = if (info.contentLength > 0) formatBytes(info.contentLength) else "Stream"
                                     )
-                                    Text(
-                                        text = "Escolha a qualidade do stream HLS:",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(14.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(
+                                            text = if (info.supportsRange) "Retomável" else "Direto",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.tertiary
+                                        )
+                                    }
                                 }
 
-                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    info.hlsVariants.forEach { variant ->
-                                        val isSelected = selectedVariant?.id == variant.id
-                                        Surface(
-                                            color = if (isSelected) {
-                                                MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-                                            } else {
-                                                MaterialTheme.colorScheme.surface
-                                            },
-                                            shape = RoundedCornerShape(12.dp),
-                                            border = BorderStroke(
-                                                1.dp,
-                                                if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-                                            ),
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clickable { selectedVariant = variant }
-                                        ) {
-                                            Row(
+                                OutlinedTextField(
+                                    value = customTitle,
+                                    onValueChange = { customTitle = it },
+                                    label = { Text("Nome do arquivo") },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("download_title_input")
+                                )
+
+                                if (info.format == DownloadFormat.HLS_M3U8 && info.hlsVariants.isNotEmpty()) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Rounded.HighQuality, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Qualidade HLS", style = MaterialTheme.typography.labelLarge)
+                                    }
+
+                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        info.hlsVariants.forEach { variant ->
+                                            val isSelected = selectedVariant?.id == variant.id
+                                            Surface(
+                                                color = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surface,
+                                                shape = RoundedCornerShape(10.dp),
+                                                border = BorderStroke(
+                                                    1.dp,
+                                                    if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                                                ),
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                                                verticalAlignment = Alignment.CenterVertically
+                                                    .clickable { selectedVariant = variant }
                                             ) {
-                                                RadioButton(
-                                                    selected = isSelected,
-                                                    onClick = { selectedVariant = variant }
-                                                )
-                                                Spacer(Modifier.width(6.dp))
-                                                Column {
-                                                    Text(
-                                                        text = variant.label,
-                                                        style = MaterialTheme.typography.titleSmall,
-                                                        fontWeight = FontWeight.SemiBold
-                                                    )
-                                                    if (variant.resolution.isNotBlank()) {
-                                                        Text(
-                                                            text = "Resolução: ${variant.resolution}",
-                                                            style = MaterialTheme.typography.labelSmall,
-                                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                        )
-                                                    }
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    RadioButton(selected = isSelected, onClick = { selectedVariant = variant })
+                                                    Text(variant.label, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
                                                 }
                                             }
                                         }
                                     }
                                 }
-                            }
 
-                            Button(
-                                onClick = {
-                                    onStartDownload(info, customTitle, selectedVariant)
-                                    onDismiss()
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(52.dp)
-                                    .testTag("start_download_button"),
-                                shape = RoundedCornerShape(14.dp)
-                            ) {
-                                Icon(Icons.Rounded.Download, contentDescription = null)
-                                Spacer(Modifier.width(8.dp))
-                                Text("Baixar Agora")
+                                Button(
+                                    onClick = {
+                                        onStartDownload(info, customTitle, selectedVariant)
+                                        onDismiss()
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .testTag("start_download_button"),
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Icon(Icons.Rounded.Download, contentDescription = null)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("Baixar Agora")
+                                }
                             }
                         }
                     }
-                }
 
-                else -> Unit
+                    else -> Unit
+                }
             }
         }
     }

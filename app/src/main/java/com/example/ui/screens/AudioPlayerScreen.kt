@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -33,6 +34,7 @@ import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -60,6 +62,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
 import com.example.media.DeviceMediaRepository
+import com.example.player.EqPreset
 import com.example.player.PlayableMedia
 import com.example.player.PlaybackUiState
 import com.example.ui.components.MediaThumbnailBox
@@ -78,6 +81,8 @@ fun AudioPlayerScreen(
     onToggleShuffle: () -> Unit,
     onCycleRepeat: () -> Unit,
     onSetSpeed: (Float) -> Unit,
+    onSetEqPreset: (EqPreset) -> Unit,
+    onSetSleepTimer: (Int?) -> Unit,
     onPlayQueueItem: (List<PlayableMedia>, Int) -> Unit
 ) {
     BackHandler(onBack = onBack)
@@ -85,15 +90,13 @@ fun AudioPlayerScreen(
     val item = playbackState.currentItem
     var showQueue by remember { mutableStateOf(false) }
     var showSpeedMenu by remember { mutableStateOf(false) }
+    var showEqMenu by remember { mutableStateOf(false) }
+    var showTimerMenu by remember { mutableStateOf(false) }
     var isDragging by remember { mutableStateOf(false) }
     var dragFraction by remember { mutableFloatStateOf(0f) }
 
     val duration = playbackState.durationMs.coerceAtLeast(1L)
-    val sliderFraction = if (isDragging) {
-        dragFraction
-    } else {
-        (playbackState.currentPositionMs.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
-    }
+    val sliderFraction = if (isDragging) dragFraction else (playbackState.currentPositionMs.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
 
     Box(
         modifier = Modifier
@@ -113,9 +116,9 @@ fun AudioPlayerScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 560.dp)
+                .widthIn(max = 520.dp)
                 .align(Alignment.Center)
-                .padding(horizontal = 24.dp, vertical = 12.dp),
+                .padding(horizontal = 20.dp, vertical = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Row(
@@ -124,91 +127,63 @@ fun AudioPlayerScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = onBack) {
-                    Icon(
-                        Icons.Rounded.KeyboardArrowDown,
-                        contentDescription = "Minimizar player",
-                        modifier = Modifier.size(32.dp)
-                    )
+                    Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Minimizar", modifier = Modifier.size(30.dp))
                 }
-                Text(
-                    text = "REPRODUZINDO",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary
-                )
+                Text("9DM PLAYER", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                 IconButton(onClick = { showQueue = true }) {
-                    Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = "Fila de reprodução")
+                    Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = "Fila")
                 }
             }
 
-            Spacer(Modifier.weight(0.5f))
+            Spacer(Modifier.weight(0.4f))
 
             MediaThumbnailBox(
                 uriString = item?.uriString,
                 isVideo = false,
                 deviceMediaRepo = deviceMediaRepo,
-                cornerRadius = 28.dp,
+                cornerRadius = 24.dp,
                 modifier = Modifier
-                    .fillMaxWidth(0.78f)
+                    .fillMaxWidth(0.72f)
                     .aspectRatio(1f)
-                    .shadow(20.dp, RoundedCornerShape(28.dp))
+                    .shadow(18.dp, RoundedCornerShape(24.dp))
             )
 
-            Spacer(Modifier.weight(0.5f))
+            Spacer(Modifier.weight(0.4f))
 
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.Start
-            ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
                 Text(
-                    text = item?.title ?: "Nenhuma música",
+                    text = item?.title ?: "",
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(2.dp))
                 Text(
                     text = item?.subtitle ?: "",
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(12.dp))
 
             Slider(
                 value = sliderFraction,
-                onValueChange = {
-                    isDragging = true
-                    dragFraction = it
-                },
-                onValueChangeFinished = {
-                    isDragging = false
-                    onSeekTo((dragFraction * duration).toLong())
-                },
+                onValueChange = { isDragging = true; dragFraction = it },
+                onValueChangeFinished = { isDragging = false; onSeekTo((dragFraction * duration).toLong()) },
                 modifier = Modifier.fillMaxWidth()
             )
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                val displayedPos = if (isDragging) (dragFraction * duration).toLong() else playbackState.currentPositionMs
-                Text(
-                    text = formatDuration(displayedPos),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    text = formatDuration(playbackState.durationMs),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                val pos = if (isDragging) (dragFraction * duration).toLong() else playbackState.currentPositionMs
+                Text(formatDuration(pos), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(formatDuration(playbackState.durationMs), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(10.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -219,22 +194,12 @@ fun AudioPlayerScreen(
                     Icon(
                         Icons.Rounded.Shuffle,
                         contentDescription = "Aleatório",
-                        tint = if (playbackState.shuffleEnabled) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        }
+                        tint = if (playbackState.shuffleEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-
-                IconButton(onClick = onPrevious, modifier = Modifier.size(52.dp)) {
-                    Icon(
-                        Icons.Rounded.SkipPrevious,
-                        contentDescription = "Anterior",
-                        modifier = Modifier.size(34.dp)
-                    )
+                IconButton(onClick = onPrevious, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.Rounded.SkipPrevious, contentDescription = "Anterior", modifier = Modifier.size(32.dp))
                 }
-
                 FilledIconButton(
                     onClick = onTogglePlayPause,
                     shape = CircleShape,
@@ -242,47 +207,59 @@ fun AudioPlayerScreen(
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary
                     ),
-                    modifier = Modifier.size(72.dp)
+                    modifier = Modifier.size(68.dp)
                 ) {
                     Icon(
                         imageVector = if (playbackState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                         contentDescription = if (playbackState.isPlaying) "Pausar" else "Reproduzir",
-                        modifier = Modifier.size(38.dp)
+                        modifier = Modifier.size(36.dp)
                     )
                 }
-
-                IconButton(onClick = onNext, modifier = Modifier.size(52.dp)) {
-                    Icon(
-                        Icons.Rounded.SkipNext,
-                        contentDescription = "Próxima",
-                        modifier = Modifier.size(34.dp)
-                    )
+                IconButton(onClick = onNext, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.Rounded.SkipNext, contentDescription = "Próxima", modifier = Modifier.size(32.dp))
                 }
-
                 IconButton(onClick = onCycleRepeat) {
                     Icon(
-                        imageVector = if (playbackState.repeatMode == Player.REPEAT_MODE_ONE) {
-                            Icons.Rounded.RepeatOne
-                        } else {
-                            Icons.Rounded.Repeat
-                        },
+                        imageVector = if (playbackState.repeatMode == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
                         contentDescription = "Repetir",
-                        tint = if (playbackState.repeatMode != Player.REPEAT_MODE_OFF) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        }
+                        tint = if (playbackState.repeatMode != Player.REPEAT_MODE_OFF) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
 
             Spacer(Modifier.height(12.dp))
 
+            // Pro audio pills: Equalizer, Speed, Sleep Timer
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
+                horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                Box {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier.clickable { showEqMenu = true }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(Icons.Rounded.GraphicEq, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+                            Text("EQ: ${playbackState.eqPreset.label}", style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                    DropdownMenu(expanded = showEqMenu, onDismissRequest = { showEqMenu = false }) {
+                        EqPreset.entries.forEach { preset ->
+                            DropdownMenuItem(
+                                text = { Text(preset.label) },
+                                onClick = { onSetEqPreset(preset); showEqMenu = false }
+                            )
+                        }
+                    }
+                }
+
                 Box {
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -290,35 +267,54 @@ fun AudioPlayerScreen(
                         modifier = Modifier.clickable { showSpeedMenu = true }
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             Icon(Icons.Rounded.Speed, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Text(
-                                text = "Velocidade ${playbackState.playbackSpeed}x",
-                                style = MaterialTheme.typography.labelLarge
-                            )
+                            Text("${playbackState.playbackSpeed}x", style = MaterialTheme.typography.labelMedium)
                         }
                     }
-                    DropdownMenu(
-                        expanded = showSpeedMenu,
-                        onDismissRequest = { showSpeedMenu = false }
-                    ) {
+                    DropdownMenu(expanded = showSpeedMenu, onDismissRequest = { showSpeedMenu = false }) {
                         listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f).forEach { spd ->
                             DropdownMenuItem(
                                 text = { Text("${spd}x") },
-                                onClick = {
-                                    onSetSpeed(spd)
-                                    showSpeedMenu = false
-                                }
+                                onClick = { onSetSpeed(spd); showSpeedMenu = false }
+                            )
+                        }
+                    }
+                }
+
+                Box {
+                    val timerSec = playbackState.sleepTimerSecondsRemaining
+                    Surface(
+                        color = if (timerSec != null) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier.clickable { showTimerMenu = true }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(Icons.Rounded.Timer, contentDescription = null, modifier = Modifier.size(16.dp))
+                            val label = if (timerSec != null) formatDuration(timerSec * 1000L) else "Timer"
+                            Text(label, style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                    DropdownMenu(expanded = showTimerMenu, onDismissRequest = { showTimerMenu = false }) {
+                        DropdownMenuItem(text = { Text("Desligado") }, onClick = { onSetSleepTimer(null); showTimerMenu = false })
+                        listOf(15, 30, 45, 60).forEach { mins ->
+                            DropdownMenuItem(
+                                text = { Text("$mins min") },
+                                onClick = { onSetSleepTimer(mins); showTimerMenu = false }
                             )
                         }
                     }
                 }
             }
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(8.dp))
         }
     }
 
@@ -329,58 +325,24 @@ fun AudioPlayerScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp)
                     .navigationBarsPadding()
-                    .padding(bottom = 20.dp)
+                    .padding(bottom = 16.dp)
             ) {
-                Text(
-                    text = "Fila de Reprodução (${playbackState.queue.size})",
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.padding(bottom = 12.dp)
-                )
-                LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.height(320.dp)
-                ) {
+                Text("Fila (${playbackState.queue.size})", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 10.dp))
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.height(300.dp)) {
                     itemsIndexed(playbackState.queue) { idx, qItem ->
                         val active = idx == playbackState.currentIndex
                         Surface(
-                            color = if (active) {
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerHigh
-                            },
-                            shape = RoundedCornerShape(12.dp),
+                            color = if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceContainerHigh,
+                            shape = RoundedCornerShape(10.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable {
-                                    onPlayQueueItem(playbackState.queue, idx)
-                                    showQueue = false
-                                }
+                                .clickable { onPlayQueueItem(playbackState.queue, idx); showQueue = false }
                         ) {
-                            Row(
-                                modifier = Modifier.padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "${idx + 1}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.width(28.dp)
-                                )
+                            Row(modifier = Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("${idx + 1}", style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(26.dp))
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = qItem.title,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = qItem.subtitle,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                    Text(qItem.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(qItem.subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                                 }
                             }
                         }

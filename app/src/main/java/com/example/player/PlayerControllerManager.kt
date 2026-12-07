@@ -53,6 +53,8 @@ data class PlaybackUiState(
     val playbackSpeed: Float = 1.0f,
     val shuffleEnabled: Boolean = false,
     val repeatMode: Int = Player.REPEAT_MODE_OFF,
+    val eqPreset: EqPreset = EqPreset.NORMAL,
+    val sleepTimerSecondsRemaining: Int? = null,
     val errorMessage: String? = null
 )
 
@@ -259,7 +261,37 @@ class PlayerControllerManager(
         }
     }
 
+    private var sleepTimerJob: kotlinx.coroutines.Job? = null
+
+    fun setEqPreset(preset: EqPreset) {
+        NineDmPlaybackService.applyEqPreset(preset)
+        _uiState.update { it.copy(eqPreset = preset) }
+    }
+
+    fun setSleepTimer(minutes: Int?) {
+        sleepTimerJob?.cancel()
+        if (minutes == null || minutes <= 0) {
+            _uiState.update { it.copy(sleepTimerSecondsRemaining = null) }
+            return
+        }
+        val totalSec = minutes * 60
+        _uiState.update { it.copy(sleepTimerSecondsRemaining = totalSec) }
+        sleepTimerJob = scope.launch {
+            var remaining = totalSec
+            while (remaining > 0 && isActive) {
+                delay(1000L)
+                remaining--
+                _uiState.update { it.copy(sleepTimerSecondsRemaining = remaining) }
+            }
+            if (remaining <= 0) {
+                mediaController?.pause()
+                _uiState.update { it.copy(sleepTimerSecondsRemaining = null) }
+            }
+        }
+    }
+
     fun dismissMiniPlayer() {
+        sleepTimerJob?.cancel()
         mediaController?.stop()
         mediaController?.clearMediaItems()
         _uiState.update { PlaybackUiState() }

@@ -5,6 +5,7 @@ import android.content.Intent
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -17,6 +18,7 @@ import com.example.NineDmApplication
 class NineDmPlaybackService : MediaSessionService() {
 
     private var mediaSession: MediaSession? = null
+    private val audioFx = AudioFxController()
 
     override fun onCreate() {
         super.onCreate()
@@ -35,6 +37,15 @@ class NineDmPlaybackService : MediaSessionService() {
             .setAudioAttributes(audioAttributes, true)
             .setHandleAudioBecomingNoisy(true)
             .build()
+
+        player.addListener(object : Player.Listener {
+            override fun onAudioSessionIdChanged(audioSessionId: Int) {
+                audioFx.attachToSession(audioSessionId, currentPreset)
+            }
+        })
+
+        activeFxController = audioFx
+        activePlayerSessionIdProvider = { player.audioSessionId }
 
         val sessionActivityIntent = PendingIntent.getActivity(
             this,
@@ -60,11 +71,33 @@ class NineDmPlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        activeFxController = null
+        activePlayerSessionIdProvider = null
+        audioFx.release()
         mediaSession?.run {
             player.release()
             release()
             mediaSession = null
         }
         super.onDestroy()
+    }
+
+    companion object {
+        @Volatile
+        var currentPreset: EqPreset = EqPreset.NORMAL
+
+        @Volatile
+        private var activeFxController: AudioFxController? = null
+
+        @Volatile
+        private var activePlayerSessionIdProvider: (() -> Int)? = null
+
+        fun applyEqPreset(preset: EqPreset) {
+            currentPreset = preset
+            val sessionId = activePlayerSessionIdProvider?.invoke() ?: 0
+            if (sessionId > 0) {
+                activeFxController?.attachToSession(sessionId, preset)
+            }
+        }
     }
 }

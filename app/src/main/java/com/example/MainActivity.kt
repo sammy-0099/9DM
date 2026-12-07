@@ -7,15 +7,19 @@ import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Folder
@@ -26,6 +30,8 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -37,7 +43,6 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -60,10 +65,12 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.data.db.DownloadFormat
+import com.example.data.db.DownloadStatus
 import com.example.data.db.MediaType
 import com.example.data.prefs.ThemeMode
 import com.example.ui.components.MiniAudioPlayer
 import com.example.ui.components.NewDownloadSheet
+import com.example.ui.components.formatSpeed
 import com.example.ui.screens.AudioPlayerScreen
 import com.example.ui.screens.DeviceMediaScreen
 import com.example.ui.screens.DownloadsScreen
@@ -103,7 +110,10 @@ class MainActivity : ComponentActivity() {
             val viewModel: MainViewModel = viewModel()
             val settings by viewModel.settings.collectAsStateWithLifecycle()
 
-            NineDmTheme(darkTheme = settings.themeMode == ThemeMode.DARK) {
+            NineDmTheme(
+                darkTheme = settings.themeMode == ThemeMode.DARK,
+                accentPreset = settings.accentPreset
+            ) {
                 NineDmAppRoot(
                     viewModel = viewModel,
                     pendingExternalMedia = pendingExternalMedia,
@@ -158,6 +168,7 @@ private fun NineDmAppRoot(
     val hlsExportProgress by viewModel.hlsExportProgress.collectAsStateWithLifecycle()
     val storageStats by viewModel.storageStats.collectAsStateWithLifecycle()
     val isScanningMedia by viewModel.isScanningMedia.collectAsStateWithLifecycle()
+    val explorerState by viewModel.explorerState.collectAsStateWithLifecycle()
 
     var showNewDownloadSheet by remember { mutableStateOf(false) }
     var prefillUrl by remember { mutableStateOf("") }
@@ -181,11 +192,16 @@ private fun NineDmAppRoot(
     val currentRoute = currentDestination?.route
     val isFullPlayerRoute = currentRoute == Routes.AUDIO_PLAYER || currentRoute == Routes.VIDEO_PLAYER
 
+    val activeDownloads = remember(downloads) {
+        downloads.filter { it.status == DownloadStatus.DOWNLOADING }
+    }
+    val totalSpeed = activeDownloads.sumOf { it.speedBytesPerSec }
+
     val tabs = remember {
         listOf(
             BottomNavTab(Routes.DOWNLOADS, "Downloads", Icons.Rounded.Download, Icons.Outlined.Download, "nav_downloads"),
             BottomNavTab(Routes.FILES, "Arquivos", Icons.Rounded.Folder, Icons.Outlined.Folder, "nav_files"),
-            BottomNavTab(Routes.DEVICE_MEDIA, "Celular", Icons.Rounded.LibraryMusic, Icons.Outlined.LibraryMusic, "nav_device_media"),
+            BottomNavTab(Routes.DEVICE_MEDIA, "Player", Icons.Rounded.LibraryMusic, Icons.Outlined.LibraryMusic, "nav_device_media"),
             BottomNavTab(Routes.SETTINGS, "Ajustes", Icons.Rounded.Settings, Icons.Outlined.Settings, "nav_settings")
         )
     }
@@ -195,34 +211,53 @@ private fun NineDmAppRoot(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             if (!isFullPlayerRoute) {
-                TopAppBar(
+                CenterAlignedTopAppBar(
                     title = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             Surface(
                                 color = MaterialTheme.colorScheme.primary,
-                                shape = MaterialTheme.shapes.small
+                                shape = RoundedCornerShape(8.dp)
                             ) {
                                 Text(
                                     text = "9DM",
-                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                     color = MaterialTheme.colorScheme.onPrimary,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                 )
                             }
-                            Spacer(Modifier.width(10.dp))
                             val screenTitle = when (currentRoute) {
-                                Routes.FILES -> "Arquivos Salvos"
+                                Routes.FILES -> "Arquivos"
                                 Routes.DEVICE_MEDIA -> "Músicas & Vídeos"
-                                Routes.SETTINGS -> "Configurações"
-                                else -> "Gerenciador"
+                                Routes.SETTINGS -> "Ajustes"
+                                else -> "Downloads"
                             }
-                            Text(
-                                text = screenTitle,
-                                style = MaterialTheme.typography.titleLarge
-                            )
+                            Text(screenTitle, style = MaterialTheme.typography.titleLarge)
+
+                            if (activeDownloads.isNotEmpty()) {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                                    shape = RoundedCornerShape(50)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.Speed, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(13.dp))
+                                        Text(
+                                            text = formatSpeed(totalSpeed).ifBlank { "${activeDownloads.size}x" },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                }
+                            }
                         }
                     },
-                    colors = TopAppBarDefaults.topAppBarColors(
+                    colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
                         containerColor = MaterialTheme.colorScheme.background
                     )
                 )
@@ -246,7 +281,7 @@ private fun NineDmAppRoot(
         },
         bottomBar = {
             if (!isFullPlayerRoute) {
-                Column {
+                Column(modifier = Modifier.fillMaxWidth()) {
                     if (playbackState.currentItem != null && playbackState.currentItem?.mediaType == MediaType.AUDIO) {
                         MiniAudioPlayer(
                             playbackState = playbackState,
@@ -299,6 +334,7 @@ private fun NineDmAppRoot(
                 composable(Routes.DOWNLOADS) {
                     DownloadsScreen(
                         downloads = downloads,
+                        compactUi = settings.compactUi,
                         onOpenNewDownload = { url ->
                             prefillUrl = url
                             viewModel.resetInspection()
@@ -306,6 +342,8 @@ private fun NineDmAppRoot(
                         },
                         onPause = viewModel::pauseDownload,
                         onResume = viewModel::resumeDownload,
+                        onPauseAll = viewModel::pauseAllActive,
+                        onResumeAll = viewModel::resumeAllPaused,
                         onRetry = viewModel::retryDownload,
                         onCancelOrDelete = viewModel::deleteDownload,
                         onPlay = { item ->
@@ -323,8 +361,10 @@ private fun NineDmAppRoot(
                     FilesScreen(
                         files = completedFiles,
                         isGridView = settings.filesGridView,
+                        compactUi = settings.compactUi,
                         hlsExportProgress = hlsExportProgress,
                         deviceMediaRepo = viewModel.deviceMediaRepo,
+                        explorerState = explorerState,
                         onToggleGridView = viewModel::setFilesGridView,
                         onPlay = { item ->
                             viewModel.playDownload(item)
@@ -337,8 +377,26 @@ private fun NineDmAppRoot(
                         onRename = viewModel::renameDownload,
                         onShare = viewModel::shareDownload,
                         onExportToDownloads = viewModel::exportToPublicDownloads,
+                        onCompressDownloadsZip = viewModel::compressDownloadsToZip,
                         onDelete = viewModel::deleteDownload,
-                        onDeleteMultiple = viewModel::deleteMultiple
+                        onDeleteMultiple = viewModel::deleteMultiple,
+                        onConnectExplorerRoot = viewModel::connectExplorerRoot,
+                        onDisconnectExplorerRoot = viewModel::disconnectExplorerRoot,
+                        onOpenExplorerRoot = viewModel::openExplorerRoot,
+                        onOpenExplorerFolder = viewModel::openExplorerFolder,
+                        onClickExplorerBreadcrumb = viewModel::navigateExplorerBreadcrumb,
+                        onNavigateExplorerUp = viewModel::navigateExplorerUp,
+                        onReloadExplorer = viewModel::reloadExplorerCurrent,
+                        onCreateExplorerFolder = viewModel::createExplorerFolder,
+                        onRenameExplorerEntry = viewModel::renameExplorerEntry,
+                        onDeleteExplorerEntries = viewModel::deleteExplorerEntries,
+                        onCompressExplorerZip = viewModel::compressExplorerEntriesToZip,
+                        onOpenExplorerEntry = { entry ->
+                            viewModel.openExplorerEntry(entry) { isVideo ->
+                                navController.navigate(if (isVideo) Routes.VIDEO_PLAYER else Routes.AUDIO_PLAYER)
+                            }
+                        },
+                        onShareExplorerEntry = viewModel::shareExplorerEntry
                     )
                 }
 
@@ -350,14 +408,13 @@ private fun NineDmAppRoot(
                         currentPlayingUri = playbackState.currentItem?.uriString,
                         isPlaying = playbackState.isPlaying,
                         isScanning = isScanningMedia,
+                        compactUi = settings.compactUi,
                         deviceMediaRepo = viewModel.deviceMediaRepo,
                         onConnectFolder = viewModel::connectDeviceFolder,
                         onRescanFolders = viewModel::rescanFolders,
                         onRemoveFolder = viewModel::removeFolder,
                         onImportPickedUris = viewModel::importPickedMedia,
-                        onPlayAudioQueue = { list, index ->
-                            viewModel.playAudioQueue(list, index)
-                        },
+                        onPlayAudioQueue = { list, index -> viewModel.playAudioQueue(list, index) },
                         onPlayVideo = { video ->
                             viewModel.playVideoItem(video)
                             navController.navigate(Routes.VIDEO_PLAYER)
@@ -371,6 +428,8 @@ private fun NineDmAppRoot(
                         settings = settings,
                         storageStats = storageStats,
                         onSetThemeMode = viewModel::setThemeMode,
+                        onSetAccentPreset = viewModel::setAccentPreset,
+                        onSetCompactUi = viewModel::setCompactUi,
                         onSetWifiOnly = viewModel::setWifiOnly,
                         onSetMaxParallel = viewModel::setMaxParallel,
                         onRefreshStorage = viewModel::refreshStorageStats
@@ -389,6 +448,8 @@ private fun NineDmAppRoot(
                         onToggleShuffle = { viewModel.playerManager.toggleShuffle() },
                         onCycleRepeat = { viewModel.playerManager.cycleRepeatMode() },
                         onSetSpeed = { viewModel.playerManager.setSpeed(it) },
+                        onSetEqPreset = viewModel::setEqPreset,
+                        onSetSleepTimer = viewModel::setSleepTimer,
                         onPlayQueueItem = { q, idx -> viewModel.playerManager.playQueue(q, idx) }
                     )
                 }
@@ -417,6 +478,7 @@ private fun NineDmAppRoot(
             inspectionState = inspectionState,
             onInspectUrl = viewModel::inspectUrl,
             onStartDownload = viewModel::startDownload,
+            onBatchDownload = viewModel::enqueueBatchUrls,
             onDismiss = { showNewDownloadSheet = false }
         )
     }

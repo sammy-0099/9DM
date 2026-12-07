@@ -133,6 +133,16 @@ class DownloadRepository(
         items.forEach { deleteDownload(it) }
     }
 
+    suspend fun pauseAllActive(items: List<DownloadEntity>) {
+        items.filter { it.status == DownloadStatus.DOWNLOADING || it.status == DownloadStatus.QUEUED }
+            .forEach { pauseDownload(it) }
+    }
+
+    suspend fun resumeAllPaused(items: List<DownloadEntity>) {
+        items.filter { it.status == DownloadStatus.PAUSED }
+            .forEach { resumeDownload(it) }
+    }
+
     suspend fun renameDownload(item: DownloadEntity, newTitle: String) {
         val clean = newTitle.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim()
         if (clean.isBlank()) return

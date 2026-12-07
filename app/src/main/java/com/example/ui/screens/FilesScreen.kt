@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -33,10 +35,13 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DownloadForOffline
 import androidx.compose.material.icons.rounded.DriveFileRenameOutline
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SelectAll
@@ -51,11 +56,15 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -69,31 +78,134 @@ import androidx.compose.ui.unit.dp
 import com.example.data.db.DownloadEntity
 import com.example.data.db.DownloadFormat
 import com.example.media.DeviceMediaRepository
+import com.example.media.ExplorerBreadcrumb
+import com.example.media.PhoneExplorerEntry
 import com.example.ui.components.EmptyArtworkState
 import com.example.ui.components.FormatBadge
 import com.example.ui.components.MediaThumbnailBox
 import com.example.ui.components.formatBytes
 import com.example.ui.components.formatDate
 import com.example.ui.components.formatDuration
+import com.example.ui.viewmodel.PhoneExplorerUiState
 import java.io.File
 
 private enum class FileFilter(val label: String) {
     ALL("Todos"),
-    MP4("Vídeos MP4"),
-    HLS("Streams HLS"),
+    MP4("MP4"),
+    HLS("HLS"),
     AUDIO("Áudios")
 }
 
 private enum class FileSort(val label: String) {
-    RECENT("Mais recentes"),
-    NAME("Nome A–Z"),
-    SIZE("Maior tamanho")
+    RECENT("Recentes"),
+    NAME("Nome"),
+    SIZE("Tamanho")
 }
 
 @Composable
 fun FilesScreen(
     files: List<DownloadEntity>,
     isGridView: Boolean,
+    compactUi: Boolean,
+    hlsExportProgress: Int?,
+    deviceMediaRepo: DeviceMediaRepository,
+    explorerState: PhoneExplorerUiState,
+    onToggleGridView: (Boolean) -> Unit,
+    onPlay: (DownloadEntity) -> Unit,
+    onRename: (DownloadEntity, String) -> Unit,
+    onShare: (DownloadEntity) -> Unit,
+    onExportToDownloads: (DownloadEntity) -> Unit,
+    onCompressDownloadsZip: (List<DownloadEntity>, String) -> Unit,
+    onDelete: (DownloadEntity) -> Unit,
+    onDeleteMultiple: (List<DownloadEntity>) -> Unit,
+    onConnectExplorerRoot: (Uri) -> Unit,
+    onDisconnectExplorerRoot: (ExplorerBreadcrumb) -> Unit,
+    onOpenExplorerRoot: (ExplorerBreadcrumb) -> Unit,
+    onOpenExplorerFolder: (PhoneExplorerEntry) -> Unit,
+    onClickExplorerBreadcrumb: (Int) -> Unit,
+    onNavigateExplorerUp: () -> Boolean,
+    onReloadExplorer: () -> Unit,
+    onCreateExplorerFolder: (String) -> Unit,
+    onRenameExplorerEntry: (PhoneExplorerEntry, String) -> Unit,
+    onDeleteExplorerEntries: (List<PhoneExplorerEntry>) -> Unit,
+    onCompressExplorerZip: (List<PhoneExplorerEntry>, String) -> Unit,
+    onOpenExplorerEntry: (PhoneExplorerEntry) -> Unit,
+    onShareExplorerEntry: (PhoneExplorerEntry) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var activeSubTab by remember { mutableIntStateOf(0) } // 0 = Salvos 9DM, 1 = Celular (Todos)
+
+    Box(modifier = modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 640.dp)
+                .align(Alignment.TopCenter)
+                .padding(horizontal = 12.dp)
+        ) {
+            Spacer(Modifier.height(6.dp))
+
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                SegmentedButton(
+                    selected = activeSubTab == 0,
+                    onClick = { activeSubTab = 0 },
+                    shape = SegmentedButtonDefaults.itemShape(0, 2),
+                    icon = { Icon(Icons.Rounded.Folder, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                ) { Text("Salvos 9DM (${files.size})") }
+                SegmentedButton(
+                    selected = activeSubTab == 1,
+                    onClick = { activeSubTab = 1 },
+                    shape = SegmentedButtonDefaults.itemShape(1, 2),
+                    icon = { Icon(Icons.Rounded.PhoneAndroid, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                ) { Text("Explorar Celular") }
+            }
+
+            Spacer(Modifier.height(6.dp))
+
+            if (activeSubTab == 1) {
+                PhoneFilesExplorerTab(
+                    state = explorerState,
+                    compactUi = compactUi,
+                    onConnectRoot = onConnectExplorerRoot,
+                    onDisconnectRoot = onDisconnectExplorerRoot,
+                    onOpenRoot = onOpenExplorerRoot,
+                    onOpenFolder = onOpenExplorerFolder,
+                    onClickBreadcrumb = onClickExplorerBreadcrumb,
+                    onNavigateUp = onNavigateExplorerUp,
+                    onReload = onReloadExplorer,
+                    onCreateFolder = onCreateExplorerFolder,
+                    onRename = onRenameExplorerEntry,
+                    onDeleteMultiple = onDeleteExplorerEntries,
+                    onCompressZip = onCompressExplorerZip,
+                    onOpenEntry = onOpenExplorerEntry,
+                    onShareEntry = onShareExplorerEntry
+                )
+            } else {
+                Saved9DmFilesContent(
+                    files = files,
+                    isGridView = isGridView,
+                    compactUi = compactUi,
+                    hlsExportProgress = hlsExportProgress,
+                    deviceMediaRepo = deviceMediaRepo,
+                    onToggleGridView = onToggleGridView,
+                    onPlay = onPlay,
+                    onRename = onRename,
+                    onShare = onShare,
+                    onExportToDownloads = onExportToDownloads,
+                    onCompressDownloadsZip = onCompressDownloadsZip,
+                    onDelete = onDelete,
+                    onDeleteMultiple = onDeleteMultiple
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun Saved9DmFilesContent(
+    files: List<DownloadEntity>,
+    isGridView: Boolean,
+    compactUi: Boolean,
     hlsExportProgress: Int?,
     deviceMediaRepo: DeviceMediaRepository,
     onToggleGridView: (Boolean) -> Unit,
@@ -101,9 +213,9 @@ fun FilesScreen(
     onRename: (DownloadEntity, String) -> Unit,
     onShare: (DownloadEntity) -> Unit,
     onExportToDownloads: (DownloadEntity) -> Unit,
+    onCompressDownloadsZip: (List<DownloadEntity>, String) -> Unit,
     onDelete: (DownloadEntity) -> Unit,
-    onDeleteMultiple: (List<DownloadEntity>) -> Unit,
-    modifier: Modifier = Modifier
+    onDeleteMultiple: (List<DownloadEntity>) -> Unit
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf(FileFilter.ALL) }
@@ -116,6 +228,7 @@ fun FilesScreen(
     var renameTarget by remember { mutableStateOf<DownloadEntity?>(null) }
     var detailsTarget by remember { mutableStateOf<DownloadEntity?>(null) }
     var deleteConfirmTarget by remember { mutableStateOf<DownloadEntity?>(null) }
+    var zipDialogTargets by remember { mutableStateOf<List<DownloadEntity>?>(null) }
 
     val displayedFiles = remember(files, searchQuery, filter, sort) {
         val q = searchQuery.trim().lowercase()
@@ -137,56 +250,42 @@ fun FilesScreen(
         }
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = 16.dp)
-    ) {
-        Spacer(Modifier.height(10.dp))
-
+    Column(modifier = Modifier.fillMaxSize()) {
         if (inSelectionMode) {
             Surface(
                 color = MaterialTheme.colorScheme.primaryContainer,
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = { selectedIds = emptySet() }) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Cancelar seleção")
+                            Icon(Icons.Rounded.Close, contentDescription = "Cancelar")
                         }
-                        Text(
-                            text = "${selectedIds.size} selecionado(s)",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
+                        Text("${selectedIds.size}", style = MaterialTheme.typography.titleMedium)
                     }
                     Row {
                         IconButton(onClick = {
-                            selectedIds = if (selectedIds.size == displayedFiles.size) {
-                                emptySet()
-                            } else {
-                                displayedFiles.map { it.id }.toSet()
-                            }
+                            selectedIds = if (selectedIds.size == displayedFiles.size) emptySet() else displayedFiles.map { it.id }.toSet()
                         }) {
                             Icon(Icons.Rounded.SelectAll, contentDescription = "Selecionar todos")
                         }
                         IconButton(onClick = {
-                            val toDelete = files.filter { it.id in selectedIds }
-                            onDeleteMultiple(toDelete)
+                            zipDialogTargets = files.filter { it.id in selectedIds }
+                        }) {
+                            Icon(Icons.Rounded.FolderZip, contentDescription = "Compactar ZIP")
+                        }
+                        IconButton(onClick = {
+                            onDeleteMultiple(files.filter { it.id in selectedIds })
                             selectedIds = emptySet()
                         }) {
-                            Icon(
-                                Icons.Rounded.Delete,
-                                contentDescription = "Excluir selecionados",
-                                tint = MaterialTheme.colorScheme.error
-                            )
+                            Icon(Icons.Rounded.Delete, contentDescription = "Excluir", tint = MaterialTheme.colorScheme.error)
                         }
                     }
                 }
@@ -195,120 +294,96 @@ fun FilesScreen(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    placeholder = { Text("Buscar arquivos salvos…") },
-                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                    placeholder = { Text("Buscar salvos…") },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
                     trailingIcon = {
                         if (searchQuery.isNotBlank()) {
                             IconButton(onClick = { searchQuery = "" }) {
-                                Icon(Icons.Rounded.Close, contentDescription = "Limpar busca")
+                                Icon(Icons.Rounded.Close, contentDescription = "Limpar", modifier = Modifier.size(18.dp))
                             }
                         }
                     },
                     singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .weight(1f)
                         .testTag("files_search_input")
                 )
 
                 Box {
-                    IconButton(onClick = { sortMenuExpanded = true }) {
-                        Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = "Ordenar arquivos")
+                    IconButton(onClick = { sortMenuExpanded = true }, modifier = Modifier.size(38.dp)) {
+                        Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = "Ordenar")
                     }
-                    DropdownMenu(
-                        expanded = sortMenuExpanded,
-                        onDismissRequest = { sortMenuExpanded = false }
-                    ) {
+                    DropdownMenu(expanded = sortMenuExpanded, onDismissRequest = { sortMenuExpanded = false }) {
                         FileSort.entries.forEach { option ->
                             DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        option.label,
-                                        fontWeight = if (sort == option) FontWeight.Bold else FontWeight.Normal
-                                    )
-                                },
-                                onClick = {
-                                    sort = option
-                                    sortMenuExpanded = false
-                                }
+                                text = { Text(option.label, fontWeight = if (sort == option) FontWeight.Bold else FontWeight.Normal) },
+                                onClick = { sort = option; sortMenuExpanded = false }
                             )
                         }
                     }
                 }
 
-                IconButton(onClick = { onToggleGridView(!isGridView) }) {
+                IconButton(onClick = { onToggleGridView(!isGridView) }, modifier = Modifier.size(38.dp)) {
                     Icon(
                         imageVector = if (isGridView) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.GridView,
-                        contentDescription = if (isGridView) "Ver em lista" else "Ver em grade"
+                        contentDescription = "Alternar visualização"
                     )
                 }
             }
         }
 
-        Spacer(Modifier.height(8.dp))
-
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                .horizontalScroll(rememberScrollState())
+                .padding(vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             FileFilter.entries.forEach { f ->
                 FilterChip(
                     selected = filter == f,
                     onClick = { filter = f },
-                    label = { Text(f.label) }
+                    label = { Text(f.label, style = MaterialTheme.typography.labelMedium) }
                 )
             }
         }
 
         if (hlsExportProgress != null) {
-            Spacer(Modifier.height(8.dp))
             Surface(
                 color = MaterialTheme.colorScheme.secondaryContainer,
                 shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 6.dp)
             ) {
-                Column(modifier = Modifier.padding(12.dp)) {
-                    Text(
-                        text = "Convertendo stream HLS para MP4… $hlsExportProgress%",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    LinearProgressIndicator(
-                        progress = { (hlsExportProgress / 100f).coerceIn(0f, 1f) },
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                Column(modifier = Modifier.padding(10.dp)) {
+                    Text("Convertendo HLS → MP4… $hlsExportProgress%", style = MaterialTheme.typography.labelLarge)
+                    Spacer(Modifier.height(4.dp))
+                    LinearProgressIndicator(progress = { (hlsExportProgress / 100f).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
                 }
             }
         }
 
-        Spacer(Modifier.height(8.dp))
-
         if (displayedFiles.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 EmptyArtworkState(
-                    title = if (files.isEmpty()) "Sua biblioteca está vazia" else "Nenhum arquivo encontrado",
-                    subtitle = if (files.isEmpty()) {
-                        "Os downloads concluídos aparecem aqui para você assistir, renomear, exportar ou compartilhar."
-                    } else {
-                        "Tente buscar outro termo ou mudar o filtro."
-                    },
+                    title = if (files.isEmpty()) "Sem arquivos salvos" else "Nada encontrado",
+                    subtitle = "",
                     icon = Icons.Rounded.FolderOpen
                 )
             }
         } else if (isGridView) {
             LazyVerticalGrid(
-                columns = GridCells.Adaptive(160.dp),
-                contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                columns = GridCells.Adaptive(150.dp),
+                contentPadding = PaddingValues(top = 4.dp, bottom = 92.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
                 items(displayedFiles, key = { it.id }) { item ->
@@ -323,12 +398,11 @@ fun FilesScreen(
                                 onPlay(item)
                             }
                         },
-                        onLongPress = {
-                            selectedIds = selectedIds + item.id
-                        },
+                        onLongPress = { selectedIds = selectedIds + item.id },
                         onRename = { renameTarget = item },
                         onShare = { onShare(item) },
                         onExport = { onExportToDownloads(item) },
+                        onZip = { zipDialogTargets = listOf(item) },
                         onDetails = { detailsTarget = item },
                         onDelete = { deleteConfirmTarget = item }
                     )
@@ -336,13 +410,14 @@ fun FilesScreen(
             }
         } else {
             LazyColumn(
-                contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(top = 2.dp, bottom = 92.dp),
+                verticalArrangement = Arrangement.spacedBy(if (compactUi) 6.dp else 10.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
                 items(displayedFiles, key = { it.id }) { item ->
                     SavedFileListCard(
                         item = item,
+                        compact = compactUi,
                         isSelected = item.id in selectedIds,
                         deviceMediaRepo = deviceMediaRepo,
                         onTap = {
@@ -352,12 +427,11 @@ fun FilesScreen(
                                 onPlay(item)
                             }
                         },
-                        onLongPress = {
-                            selectedIds = selectedIds + item.id
-                        },
+                        onLongPress = { selectedIds = selectedIds + item.id },
                         onRename = { renameTarget = item },
                         onShare = { onShare(item) },
                         onExport = { onExportToDownloads(item) },
+                        onZip = { zipDialogTargets = listOf(item) },
                         onDetails = { detailsTarget = item },
                         onDelete = { deleteConfirmTarget = item }
                     )
@@ -369,38 +443,57 @@ fun FilesScreen(
     renameTarget?.let { target ->
         RenameFileDialog(
             currentTitle = target.title,
-            onConfirm = { newName ->
-                onRename(target, newName)
-                renameTarget = null
-            },
+            onConfirm = { onRename(target, it); renameTarget = null },
             onDismiss = { renameTarget = null }
         )
     }
 
-    detailsTarget?.let { target ->
-        FileDetailsDialog(
-            item = target,
-            onDismiss = { detailsTarget = null }
+    zipDialogTargets?.let { list ->
+        var archiveName by remember { mutableStateOf("pacote_9dm") }
+        AlertDialog(
+            onDismissRequest = { zipDialogTargets = null },
+            title = { Text("Compactar em ZIP") },
+            text = {
+                OutlinedTextField(
+                    value = archiveName,
+                    onValueChange = { archiveName = it },
+                    label = { Text("Nome do .zip") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onCompressDownloadsZip(list, archiveName)
+                        zipDialogTargets = null
+                        selectedIds = emptySet()
+                    },
+                    enabled = archiveName.isNotBlank()
+                ) { Text("Compactar") }
+            },
+            dismissButton = {
+                TextButton(onClick = { zipDialogTargets = null }) { Text("Cancelar") }
+            }
         )
+    }
+
+    detailsTarget?.let { target ->
+        FileDetailsDialog(item = target, onDismiss = { detailsTarget = null })
     }
 
     deleteConfirmTarget?.let { target ->
         AlertDialog(
             onDismissRequest = { deleteConfirmTarget = null },
             title = { Text("Excluir arquivo?") },
-            text = { Text("Remover \"${target.title}\" do armazenamento do 9DM?") },
+            text = { Text(target.title) },
             confirmButton = {
-                TextButton(onClick = {
-                    onDelete(target)
-                    deleteConfirmTarget = null
-                }) {
+                TextButton(onClick = { onDelete(target); deleteConfirmTarget = null }) {
                     Text("Excluir", color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { deleteConfirmTarget = null }) {
-                    Text("Cancelar")
-                }
+                TextButton(onClick = { deleteConfirmTarget = null }) { Text("Cancelar") }
             }
         )
     }
@@ -410,6 +503,7 @@ fun FilesScreen(
 @Composable
 private fun SavedFileListCard(
     item: DownloadEntity,
+    compact: Boolean,
     isSelected: Boolean,
     deviceMediaRepo: DeviceMediaRepository,
     onTap: () -> Unit,
@@ -417,6 +511,7 @@ private fun SavedFileListCard(
     onRename: () -> Unit,
     onShare: () -> Unit,
     onExport: () -> Unit,
+    onZip: () -> Unit,
     onDetails: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -425,11 +520,8 @@ private fun SavedFileListCard(
 
     Surface(
         color = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(
-            1.dp,
-            if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-        ),
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier
             .fillMaxWidth()
             .combinedClickable(onClick = onTap, onLongClick = onLongPress)
@@ -437,15 +529,16 @@ private fun SavedFileListCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
+                .padding(horizontal = 10.dp, vertical = if (compact) 7.dp else 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(modifier = Modifier.size(64.dp)) {
+            Box(modifier = Modifier.size(if (compact) 50.dp else 60.dp)) {
                 MediaThumbnailBox(
                     uriString = thumbUri,
                     isVideo = item.format != DownloadFormat.AUDIO,
                     deviceMediaRepo = deviceMediaRepo,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.fillMaxSize(),
+                    cornerRadius = 10.dp
                 )
                 if (isSelected) {
                     Surface(
@@ -453,51 +546,30 @@ private fun SavedFileListCard(
                         shape = CircleShape,
                         modifier = Modifier
                             .align(Alignment.TopEnd)
-                            .padding(4.dp)
-                            .size(20.dp)
+                            .padding(2.dp)
+                            .size(18.dp)
                     ) {
-                        Icon(
-                            Icons.Rounded.CheckCircle,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.padding(2.dp)
-                        )
+                        Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.padding(2.dp))
                     }
                 }
             }
 
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(10.dp))
 
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Text(
-                    text = item.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(item.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 FormatBadge(format = item.format, qualityLabel = item.qualityLabel)
                 val durStr = if (item.durationMs > 0L) " • ${formatDuration(item.durationMs)}" else ""
-                Text(
-                    text = "${formatBytes(item.downloadedBytes)}$durStr",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Text("${formatBytes(item.downloadedBytes)}$durStr", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 
-            IconButton(onClick = onTap) {
-                Icon(
-                    Icons.Rounded.PlayArrow,
-                    contentDescription = "Reproduzir",
-                    tint = MaterialTheme.colorScheme.primary
-                )
+            IconButton(onClick = onTap, modifier = Modifier.size(36.dp)) {
+                Icon(Icons.Rounded.PlayArrow, contentDescription = "Reproduzir", tint = MaterialTheme.colorScheme.primary)
             }
 
             Box {
-                IconButton(onClick = { menuExpanded = true }) {
-                    Icon(Icons.Rounded.MoreVert, contentDescription = "Opções do arquivo")
+                IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(34.dp)) {
+                    Icon(Icons.Rounded.MoreVert, contentDescription = "Opções", modifier = Modifier.size(18.dp))
                 }
                 FileActionsMenu(
                     expanded = menuExpanded,
@@ -507,6 +579,7 @@ private fun SavedFileListCard(
                     onRename = onRename,
                     onExport = onExport,
                     onShare = onShare,
+                    onZip = onZip,
                     onDetails = onDetails,
                     onDelete = onDelete
                 )
@@ -526,6 +599,7 @@ private fun SavedFileGridCard(
     onRename: () -> Unit,
     onShare: () -> Unit,
     onExport: () -> Unit,
+    onZip: () -> Unit,
     onDetails: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -534,16 +608,13 @@ private fun SavedFileGridCard(
 
     Surface(
         color = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(
-            1.dp,
-            if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-        ),
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier
             .fillMaxWidth()
             .combinedClickable(onClick = onTap, onLongClick = onLongPress)
     ) {
-        Column(modifier = Modifier.padding(10.dp)) {
+        Column(modifier = Modifier.padding(8.dp)) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -553,7 +624,8 @@ private fun SavedFileGridCard(
                     uriString = thumbUri,
                     isVideo = item.format != DownloadFormat.AUDIO,
                     deviceMediaRepo = deviceMediaRepo,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.fillMaxSize(),
+                    cornerRadius = 10.dp
                 )
                 if (item.durationMs > 0L) {
                     Surface(
@@ -561,40 +633,21 @@ private fun SavedFileGridCard(
                         shape = RoundedCornerShape(6.dp),
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
-                            .padding(6.dp)
+                            .padding(4.dp)
                     ) {
-                        Text(
-                            text = formatDuration(item.durationMs),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                        )
+                        Text(formatDuration(item.durationMs), style = MaterialTheme.typography.labelSmall, color = Color.White, modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp))
                     }
                 }
             }
-
-            Spacer(Modifier.height(8.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            Spacer(Modifier.height(6.dp))
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = item.title,
-                        style = MaterialTheme.typography.titleSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = formatBytes(item.downloadedBytes),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Text(item.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(formatBytes(item.downloadedBytes), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Box {
-                    IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(36.dp)) {
-                        Icon(Icons.Rounded.MoreVert, contentDescription = "Opções")
+                    IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Rounded.MoreVert, contentDescription = "Opções", modifier = Modifier.size(18.dp))
                     }
                     FileActionsMenu(
                         expanded = menuExpanded,
@@ -604,6 +657,7 @@ private fun SavedFileGridCard(
                         onRename = onRename,
                         onExport = onExport,
                         onShare = onShare,
+                        onZip = onZip,
                         onDetails = onDetails,
                         onDelete = onDelete
                     )
@@ -624,115 +678,59 @@ private fun FileActionsMenu(
     onRename: () -> Unit,
     onExport: () -> Unit,
     onShare: () -> Unit,
+    onZip: () -> Unit,
     onDetails: () -> Unit,
     onDelete: () -> Unit
 ) {
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
-        DropdownMenuItem(
-            text = { Text("Reproduzir") },
-            leadingIcon = { Icon(Icons.Rounded.PlayArrow, contentDescription = null) },
-            onClick = { onDismiss(); onPlay() }
-        )
-        DropdownMenuItem(
-            text = { Text("Renomear") },
-            leadingIcon = { Icon(Icons.Rounded.DriveFileRenameOutline, contentDescription = null) },
-            onClick = { onDismiss(); onRename() }
-        )
-        DropdownMenuItem(
-            text = { Text(if (isHls) "Converter para MP4" else "Salvar em Downloads") },
-            leadingIcon = { Icon(Icons.Rounded.DownloadForOffline, contentDescription = null) },
-            onClick = { onDismiss(); onExport() }
-        )
+        DropdownMenuItem(text = { Text("Reproduzir") }, leadingIcon = { Icon(Icons.Rounded.PlayArrow, null) }, onClick = { onDismiss(); onPlay() })
+        DropdownMenuItem(text = { Text("Renomear") }, leadingIcon = { Icon(Icons.Rounded.DriveFileRenameOutline, null) }, onClick = { onDismiss(); onRename() })
+        DropdownMenuItem(text = { Text(if (isHls) "Converter MP4" else "Salvar em Downloads") }, leadingIcon = { Icon(Icons.Rounded.DownloadForOffline, null) }, onClick = { onDismiss(); onExport() })
         if (!isHls) {
-            DropdownMenuItem(
-                text = { Text("Compartilhar") },
-                leadingIcon = { Icon(Icons.Rounded.Share, contentDescription = null) },
-                onClick = { onDismiss(); onShare() }
-            )
+            DropdownMenuItem(text = { Text("Compactar (.zip)") }, leadingIcon = { Icon(Icons.Rounded.FolderZip, null) }, onClick = { onDismiss(); onZip() })
+            DropdownMenuItem(text = { Text("Compartilhar") }, leadingIcon = { Icon(Icons.Rounded.Share, null) }, onClick = { onDismiss(); onShare() })
         }
-        DropdownMenuItem(
-            text = { Text("Detalhes") },
-            leadingIcon = { Icon(Icons.Rounded.Info, contentDescription = null) },
-            onClick = { onDismiss(); onDetails() }
-        )
+        DropdownMenuItem(text = { Text("Detalhes") }, leadingIcon = { Icon(Icons.Rounded.Info, null) }, onClick = { onDismiss(); onDetails() })
         HorizontalDivider()
-        DropdownMenuItem(
-            text = { Text("Excluir", color = MaterialTheme.colorScheme.error) },
-            leadingIcon = {
-                Icon(Icons.Rounded.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error)
-            },
-            onClick = { onDismiss(); onDelete() }
-        )
+        DropdownMenuItem(text = { Text("Excluir", color = MaterialTheme.colorScheme.error) }, leadingIcon = { Icon(Icons.Rounded.Delete, null, tint = MaterialTheme.colorScheme.error) }, onClick = { onDismiss(); onDelete() })
     }
 }
 
 @Composable
-private fun RenameFileDialog(
-    currentTitle: String,
-    onConfirm: (String) -> Unit,
-    onDismiss: () -> Unit
-) {
+private fun RenameFileDialog(currentTitle: String, onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
     var text by remember(currentTitle) { mutableStateOf(currentTitle) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Renomear arquivo") },
-        text = {
-            OutlinedTextField(
-                value = text,
-                onValueChange = { text = it },
-                singleLine = true,
-                label = { Text("Novo nome") },
-                modifier = Modifier.fillMaxWidth()
-            )
-        },
-        confirmButton = {
-            TextButton(onClick = { onConfirm(text) }, enabled = text.isNotBlank()) {
-                Text("Salvar")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancelar") }
-        }
+        title = { Text("Renomear") },
+        text = { OutlinedTextField(value = text, onValueChange = { text = it }, singleLine = true, modifier = Modifier.fillMaxWidth()) },
+        confirmButton = { TextButton(onClick = { onConfirm(text) }, enabled = text.isNotBlank()) { Text("Salvar") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }
     )
 }
 
 @Composable
-private fun FileDetailsDialog(
-    item: DownloadEntity,
-    onDismiss: () -> Unit
-) {
+private fun FileDetailsDialog(item: DownloadEntity, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Detalhes do arquivo") },
+        title = { Text("Detalhes") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 DetailRow("Nome", item.title)
                 DetailRow("Formato", "${item.format.name} (${item.qualityLabel.ifBlank { "Padrão" }})")
                 DetailRow("Tamanho", formatBytes(item.downloadedBytes))
                 if (item.durationMs > 0L) DetailRow("Duração", formatDuration(item.durationMs))
-                DetailRow("Concluído em", formatDate(item.completedAt ?: item.createdAt))
-                DetailRow("Local", item.localFilePath ?: "Cache Offline HLS 9DM")
-                DetailRow("URL", item.url)
+                DetailRow("Data", formatDate(item.completedAt ?: item.createdAt))
+                DetailRow("Local", item.localFilePath ?: "Cache Offline 9DM")
             }
         },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Fechar") }
-        }
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Fechar") } }
     )
 }
 
 @Composable
 private fun DetailRow(label: String, value: String) {
     Column {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.primary
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurface
-        )
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+        Text(value, style = MaterialTheme.typography.bodySmall)
     }
 }
