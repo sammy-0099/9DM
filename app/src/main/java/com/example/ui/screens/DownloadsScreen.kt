@@ -26,10 +26,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ContentPaste
-import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
+import com.example.ui.components.NineDmIcons
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -174,7 +173,7 @@ fun DownloadsScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Icon(Icons.Rounded.ContentPaste, contentDescription = "Colar", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(15.dp))
+                            Icon(NineDmIcons.ContentPaste, contentDescription = "Colar", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(15.dp))
                             Text("Colar", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                         }
                     }
@@ -362,7 +361,7 @@ private fun DownloadItemCard(
                     when (item.status) {
                         DownloadStatus.DOWNLOADING, DownloadStatus.QUEUED -> {
                             IconButton(onClick = onPause, modifier = Modifier.size(36.dp)) {
-                                Icon(Icons.Rounded.Pause, contentDescription = "Pausar", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                                Icon(NineDmIcons.Pause, contentDescription = "Pausar", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
                             }
                         }
                         DownloadStatus.PAUSED -> {

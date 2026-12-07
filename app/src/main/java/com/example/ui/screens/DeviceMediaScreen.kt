@@ -24,18 +24,11 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.CreateNewFolder
-import androidx.compose.material.icons.rounded.Equalizer
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.LibraryMusic
-import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Shuffle
-import androidx.compose.material.icons.rounded.VideoLibrary
+import com.example.ui.components.NineDmIcons
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -133,14 +126,14 @@ fun DeviceMediaScreen(
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0 },
                     shape = SegmentedButtonDefaults.itemShape(0, 2),
-                    icon = { Icon(Icons.Rounded.MusicNote, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    icon = { Icon(NineDmIcons.MusicNote, contentDescription = null, modifier = Modifier.size(16.dp)) },
                     modifier = Modifier.testTag("device_tab_music")
                 ) { Text("Músicas (${audioList.size})") }
                 SegmentedButton(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
                     shape = SegmentedButtonDefaults.itemShape(1, 2),
-                    icon = { Icon(Icons.Rounded.VideoLibrary, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    icon = { Icon(NineDmIcons.VideoLibrary, contentDescription = null, modifier = Modifier.size(16.dp)) },
                     modifier = Modifier.testTag("device_tab_videos")
                 ) { Text("Vídeos (${videoList.size})") }
             }
@@ -158,7 +151,7 @@ fun DeviceMediaScreen(
                     onClick = { folderPickerLauncher.launch(null) },
                     modifier = Modifier.testTag("connect_folder_button")
                 ) {
-                    Icon(Icons.Rounded.CreateNewFolder, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(NineDmIcons.CreateNewFolder, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(5.dp))
                     Text("Pasta")
                 }
@@ -171,7 +164,7 @@ fun DeviceMediaScreen(
                     },
                     modifier = Modifier.testTag("gallery_videos_button")
                 ) {
-                    Icon(Icons.Rounded.VideoLibrary, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(NineDmIcons.VideoLibrary, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(5.dp))
                     Text("Galeria")
                 }
@@ -180,7 +173,7 @@ fun DeviceMediaScreen(
                     onClick = { openFilesLauncher.launch(arrayOf("audio/*", "video/*")) },
                     modifier = Modifier.testTag("pick_audio_video_button")
                 ) {
-                    Icon(Icons.Rounded.AudioFile, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(NineDmIcons.AudioFile, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(5.dp))
                     Text("Arquivos")
                 }
@@ -205,7 +198,7 @@ fun DeviceMediaScreen(
                             selected = true,
                             onClick = onRescanFolders,
                             label = { Text("${folder.displayName} (${folder.itemCount})") },
-                            leadingIcon = { Icon(Icons.Rounded.Folder, contentDescription = null, modifier = Modifier.size(15.dp)) },
+                            leadingIcon = { Icon(NineDmIcons.Folder, contentDescription = null, modifier = Modifier.size(15.dp)) },
                             trailingIcon = {
                                 Icon(
                                     Icons.Rounded.Close,
@@ -252,10 +245,10 @@ fun DeviceMediaScreen(
                         EmptyArtworkState(
                             title = "Sem músicas",
                             subtitle = "",
-                            icon = Icons.Rounded.LibraryMusic,
+                            icon = NineDmIcons.LibraryMusic,
                             action = {
                                 Button(onClick = { folderPickerLauncher.launch(null) }) {
-                                    Icon(Icons.Rounded.CreateNewFolder, contentDescription = null)
+                                    Icon(NineDmIcons.CreateNewFolder, contentDescription = null)
                                     Spacer(Modifier.width(6.dp))
                                     Text("Conectar Pasta")
                                 }
@@ -289,7 +282,7 @@ fun DeviceMediaScreen(
                                         .weight(1f)
                                         .height(42.dp)
                                 ) {
-                                    Icon(Icons.Rounded.Shuffle, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Icon(NineDmIcons.Shuffle, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(4.dp))
                                     Text("Aleatório")
                                 }
@@ -338,7 +331,7 @@ fun DeviceMediaScreen(
                                         )
                                     }
                                     if (active && isPlaying) {
-                                        Icon(Icons.Rounded.Equalizer, contentDescription = "Tocando", tint = MaterialTheme.colorScheme.primary)
+                                        Icon(NineDmIcons.Equalizer, contentDescription = "Tocando", tint = MaterialTheme.colorScheme.primary)
                                     }
                                     IconButton(onClick = { onRemoveMedia(song) }, modifier = Modifier.size(32.dp)) {
                                         Icon(Icons.Rounded.Close, contentDescription = "Remover", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
@@ -354,7 +347,7 @@ fun DeviceMediaScreen(
                         EmptyArtworkState(
                             title = "Sem vídeos do celular",
                             subtitle = "",
-                            icon = Icons.Rounded.VideoLibrary,
+                            icon = NineDmIcons.VideoLibrary,
                             action = {
                                 Button(
                                     onClick = {
@@ -363,7 +356,7 @@ fun DeviceMediaScreen(
                                         )
                                     }
                                 ) {
-                                    Icon(Icons.Rounded.VideoLibrary, contentDescription = null)
+                                    Icon(NineDmIcons.VideoLibrary, contentDescription = null)
                                     Spacer(Modifier.width(6.dp))
                                     Text("Abrir Galeria")
                                 }

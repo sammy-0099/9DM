@@ -349,19 +349,21 @@ class PlayerControllerManager(
 }
 
 fun DownloadEntity.toPlayableMedia(): PlayableMedia {
-    val uriStr = localFilePath?.takeIf { File(it).exists() } ?: url
+    val localExists = !localFilePath.isNullOrBlank() && File(localFilePath).exists()
+    val uriStr = if (localExists) localFilePath!! else url
     val mType = if (format == DownloadFormat.AUDIO) MediaType.AUDIO else MediaType.VIDEO
     return PlayableMedia(
         id = id,
         title = title,
-        subtitle = when (format) {
-            DownloadFormat.HLS_M3U8 -> "Stream HLS Offline • $qualityLabel"
-            DownloadFormat.AUDIO -> "Áudio baixado"
-            DownloadFormat.MP4 -> "Vídeo MP4"
+        subtitle = when {
+            format == DownloadFormat.HLS_M3U8 && localExists -> "HLS Baixado ($qualityLabel)"
+            format == DownloadFormat.HLS_M3U8 -> "Stream HLS • $qualityLabel"
+            format == DownloadFormat.AUDIO -> "Áudio baixado"
+            else -> "Vídeo MP4"
         },
         uriString = uriStr,
         mediaType = mType,
-        isHls = format == DownloadFormat.HLS_M3U8,
+        isHls = format == DownloadFormat.HLS_M3U8 && !localExists,
         media3RequestId = media3RequestId,
         durationMs = durationMs
     )

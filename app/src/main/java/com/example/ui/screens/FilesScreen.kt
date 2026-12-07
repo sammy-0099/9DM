@@ -28,24 +28,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Sort
-import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.DownloadForOffline
-import androidx.compose.material.icons.rounded.DriveFileRenameOutline
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.FolderOpen
-import androidx.compose.material.icons.rounded.FolderZip
-import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.Share
+import com.example.ui.components.NineDmIcons
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -150,13 +141,13 @@ fun FilesScreen(
                     selected = activeSubTab == 0,
                     onClick = { activeSubTab = 0 },
                     shape = SegmentedButtonDefaults.itemShape(0, 2),
-                    icon = { Icon(Icons.Rounded.Folder, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                    icon = { Icon(NineDmIcons.Folder, contentDescription = null, modifier = Modifier.size(16.dp)) }
                 ) { Text("Salvos 9DM (${files.size})") }
                 SegmentedButton(
                     selected = activeSubTab == 1,
                     onClick = { activeSubTab = 1 },
                     shape = SegmentedButtonDefaults.itemShape(1, 2),
-                    icon = { Icon(Icons.Rounded.PhoneAndroid, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                    icon = { Icon(NineDmIcons.PhoneAndroid, contentDescription = null, modifier = Modifier.size(16.dp)) }
                 ) { Text("Explorar Celular") }
             }
 
@@ -274,12 +265,12 @@ private fun Saved9DmFilesContent(
                         IconButton(onClick = {
                             selectedIds = if (selectedIds.size == displayedFiles.size) emptySet() else displayedFiles.map { it.id }.toSet()
                         }) {
-                            Icon(Icons.Rounded.SelectAll, contentDescription = "Selecionar todos")
+                            Icon(NineDmIcons.SelectAll, contentDescription = "Selecionar todos")
                         }
                         IconButton(onClick = {
                             zipDialogTargets = files.filter { it.id in selectedIds }
                         }) {
-                            Icon(Icons.Rounded.FolderZip, contentDescription = "Compactar ZIP")
+                            Icon(NineDmIcons.FolderZip, contentDescription = "Compactar ZIP")
                         }
                         IconButton(onClick = {
                             onDeleteMultiple(files.filter { it.id in selectedIds })
@@ -317,7 +308,7 @@ private fun Saved9DmFilesContent(
 
                 Box {
                     IconButton(onClick = { sortMenuExpanded = true }, modifier = Modifier.size(38.dp)) {
-                        Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = "Ordenar")
+                        Icon(NineDmIcons.Sort, contentDescription = "Ordenar")
                     }
                     DropdownMenu(expanded = sortMenuExpanded, onDismissRequest = { sortMenuExpanded = false }) {
                         FileSort.entries.forEach { option ->
@@ -331,7 +322,7 @@ private fun Saved9DmFilesContent(
 
                 IconButton(onClick = { onToggleGridView(!isGridView) }, modifier = Modifier.size(38.dp)) {
                     Icon(
-                        imageVector = if (isGridView) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.GridView,
+                        imageVector = if (isGridView) NineDmIcons.ViewList else NineDmIcons.GridView,
                         contentDescription = "Alternar visualização"
                     )
                 }
@@ -375,7 +366,7 @@ private fun Saved9DmFilesContent(
                 EmptyArtworkState(
                     title = if (files.isEmpty()) "Sem arquivos salvos" else "Nada encontrado",
                     subtitle = "",
-                    icon = Icons.Rounded.FolderOpen
+                    icon = NineDmIcons.FolderOpen
                 )
             }
         } else if (isGridView) {
@@ -573,7 +564,7 @@ private fun SavedFileListCard(
                 }
                 FileActionsMenu(
                     expanded = menuExpanded,
-                    isHls = item.format == DownloadFormat.HLS_M3U8,
+                    isHlsOnlyCache = item.format == DownloadFormat.HLS_M3U8 && (item.localFilePath.isNullOrBlank() || !File(item.localFilePath).exists()),
                     onDismiss = { menuExpanded = false },
                     onPlay = onTap,
                     onRename = onRename,
@@ -651,7 +642,7 @@ private fun SavedFileGridCard(
                     }
                     FileActionsMenu(
                         expanded = menuExpanded,
-                        isHls = item.format == DownloadFormat.HLS_M3U8,
+                        isHlsOnlyCache = item.format == DownloadFormat.HLS_M3U8 && (item.localFilePath.isNullOrBlank() || !File(item.localFilePath).exists()),
                         onDismiss = { menuExpanded = false },
                         onPlay = onTap,
                         onRename = onRename,
@@ -672,7 +663,7 @@ private fun SavedFileGridCard(
 @Composable
 private fun FileActionsMenu(
     expanded: Boolean,
-    isHls: Boolean,
+    isHlsOnlyCache: Boolean,
     onDismiss: () -> Unit,
     onPlay: () -> Unit,
     onRename: () -> Unit,
@@ -684,10 +675,10 @@ private fun FileActionsMenu(
 ) {
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
         DropdownMenuItem(text = { Text("Reproduzir") }, leadingIcon = { Icon(Icons.Rounded.PlayArrow, null) }, onClick = { onDismiss(); onPlay() })
-        DropdownMenuItem(text = { Text("Renomear") }, leadingIcon = { Icon(Icons.Rounded.DriveFileRenameOutline, null) }, onClick = { onDismiss(); onRename() })
-        DropdownMenuItem(text = { Text(if (isHls) "Converter MP4" else "Salvar em Downloads") }, leadingIcon = { Icon(Icons.Rounded.DownloadForOffline, null) }, onClick = { onDismiss(); onExport() })
-        if (!isHls) {
-            DropdownMenuItem(text = { Text("Compactar (.zip)") }, leadingIcon = { Icon(Icons.Rounded.FolderZip, null) }, onClick = { onDismiss(); onZip() })
+        DropdownMenuItem(text = { Text("Renomear") }, leadingIcon = { Icon(NineDmIcons.DriveFileRenameOutline, null) }, onClick = { onDismiss(); onRename() })
+        DropdownMenuItem(text = { Text(if (isHlsOnlyCache) "Converter MP4" else "Salvar em Downloads") }, leadingIcon = { Icon(NineDmIcons.DownloadForOffline, null) }, onClick = { onDismiss(); onExport() })
+        if (!isHlsOnlyCache) {
+            DropdownMenuItem(text = { Text("Compactar (.zip)") }, leadingIcon = { Icon(NineDmIcons.FolderZip, null) }, onClick = { onDismiss(); onZip() })
             DropdownMenuItem(text = { Text("Compartilhar") }, leadingIcon = { Icon(Icons.Rounded.Share, null) }, onClick = { onDismiss(); onShare() })
         }
         DropdownMenuItem(text = { Text("Detalhes") }, leadingIcon = { Icon(Icons.Rounded.Info, null) }, onClick = { onDismiss(); onDetails() })

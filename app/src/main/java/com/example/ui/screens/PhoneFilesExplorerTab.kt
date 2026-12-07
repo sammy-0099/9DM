@@ -1,6 +1,8 @@
 package com.example.ui.screens
 
 import android.net.Uri
+import android.os.Environment
+import android.os.StatFs
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -27,25 +29,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
-import androidx.compose.material.icons.rounded.Archive
-import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.DriveFileRenameOutline
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.FolderZip
-import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.VideoFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -69,13 +59,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import com.example.media.ExplorerBreadcrumb
 import com.example.media.ExplorerCategory
 import com.example.media.PhoneExplorerEntry
 import com.example.ui.components.EmptyArtworkState
+import com.example.ui.components.NineDmIcons
 import com.example.ui.components.formatBytes
 import com.example.ui.components.formatDate
 import com.example.ui.viewmodel.PhoneExplorerUiState
@@ -109,6 +103,19 @@ fun PhoneFilesExplorerTab(
         if (uri != null) onConnectRoot(uri)
     }
 
+    val initialRootUri = remember {
+        Uri.parse("content://com.android.externalstorage.documents/document/primary%3A")
+    }
+
+    val diskStats = remember {
+        runCatching {
+            val stat = StatFs(Environment.getDataDirectory().path)
+            val total = stat.totalBytes
+            val free = stat.availableBytes
+            (total - free).coerceAtLeast(0L) to total.coerceAtLeast(1L)
+        }.getOrDefault(0L to 1L)
+    }
+
     var searchQuery by remember { mutableStateOf("") }
     var category by remember { mutableStateOf(ExplorerCategory.ALL) }
     var selectedUris by remember { mutableStateOf(setOf<String>()) }
@@ -129,6 +136,43 @@ fun PhoneFilesExplorerTab(
     }
 
     Column(modifier = modifier.fillMaxSize()) {
+        // Storage Space Summary + Quick Root Grant
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 6.dp)
+        ) {
+            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                val (used, total) = diskStats
+                val ratio = (used.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(NineDmIcons.Storage, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                        Text("Armazenamento Interno", style = MaterialTheme.typography.labelLarge)
+                    }
+                    Text(
+                        text = "${formatBytes(used)} / ${formatBytes(total)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Spacer(Modifier.height(5.dp))
+                LinearProgressIndicator(
+                    progress = { ratio },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(5.dp)
+                        .clip(RoundedCornerShape(50))
+                )
+            }
+        }
+
         // Connected storage roots + actions
         Row(
             modifier = Modifier
@@ -137,10 +181,10 @@ fun PhoneFilesExplorerTab(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            FilledTonalButton(onClick = { folderPicker.launch(null) }) {
-                Icon(Icons.Rounded.CreateNewFolder, contentDescription = null, modifier = Modifier.size(16.dp))
+            FilledTonalButton(onClick = { folderPicker.launch(initialRootUri) }) {
+                Icon(NineDmIcons.CreateNewFolder, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(5.dp))
-                Text("Conectar Pasta")
+                Text(if (state.roots.isEmpty()) "Liberar Armazenamento" else "Adicionar Pasta")
             }
 
             state.roots.forEach { root ->
@@ -149,7 +193,7 @@ fun PhoneFilesExplorerTab(
                     selected = isCurrentRoot,
                     onClick = { onOpenRoot(root) },
                     label = { Text(root.title) },
-                    leadingIcon = { Icon(Icons.Rounded.Folder, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    leadingIcon = { Icon(NineDmIcons.Folder, contentDescription = null, modifier = Modifier.size(16.dp)) },
                     trailingIcon = {
                         Icon(
                             Icons.Rounded.Close,
@@ -166,14 +210,14 @@ fun PhoneFilesExplorerTab(
         if (state.roots.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 EmptyArtworkState(
-                    title = "Nenhuma pasta do celular conectada",
-                    subtitle = "",
-                    icon = Icons.Rounded.Folder,
+                    title = "Acesso ao armazenamento do celular",
+                    subtitle = "Conceda acesso às pastas do celular para gerenciar vídeos, imagens, músicas, documentos e ZIPs.",
+                    icon = NineDmIcons.Folder,
                     action = {
-                        Button(onClick = { folderPicker.launch(null) }) {
-                            Icon(Icons.Rounded.CreateNewFolder, contentDescription = null)
+                        Button(onClick = { folderPicker.launch(initialRootUri) }) {
+                            Icon(NineDmIcons.CreateNewFolder, contentDescription = null)
                             Spacer(Modifier.width(6.dp))
-                            Text("Conectar Armazenamento")
+                            Text("Conceder Permissão de Pasta")
                         }
                     }
                 )
@@ -199,7 +243,7 @@ fun PhoneFilesExplorerTab(
                 ) {
                     state.breadcrumbs.forEachIndexed { idx, crumb ->
                         if (idx > 0) {
-                            Icon(Icons.Rounded.ChevronRight, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Icon(NineDmIcons.ChevronRight, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Text(
                             text = crumb.title,
@@ -212,7 +256,7 @@ fun PhoneFilesExplorerTab(
                     }
                 }
                 IconButton(onClick = { showNewFolderDialog = true }, modifier = Modifier.size(34.dp)) {
-                    Icon(Icons.Rounded.CreateNewFolder, contentDescription = "Nova pasta", modifier = Modifier.size(18.dp))
+                    Icon(NineDmIcons.CreateNewFolder, contentDescription = "Nova pasta", modifier = Modifier.size(18.dp))
                 }
                 IconButton(onClick = onReload, modifier = Modifier.size(34.dp)) {
                     Icon(Icons.Rounded.Refresh, contentDescription = "Atualizar", modifier = Modifier.size(18.dp))
@@ -243,7 +287,7 @@ fun PhoneFilesExplorerTab(
                                 val chosen = state.entries.filter { it.uriString in selectedUris }
                                 zipTargets = chosen
                             }) {
-                                Icon(Icons.Rounded.FolderZip, contentDescription = "Compactar em ZIP")
+                                Icon(NineDmIcons.FolderZip, contentDescription = "Compactar em ZIP")
                             }
                             IconButton(onClick = {
                                 val chosen = state.entries.filter { it.uriString in selectedUris }
@@ -458,13 +502,13 @@ private fun ExplorerEntryRow(
     var menuOpen by remember { mutableStateOf(false) }
 
     val icon = when {
-        entry.isDirectory -> Icons.Rounded.Folder
-        entry.category == ExplorerCategory.VIDEO -> Icons.Rounded.VideoFile
-        entry.category == ExplorerCategory.AUDIO -> Icons.Rounded.AudioFile
-        entry.category == ExplorerCategory.IMAGE -> Icons.Rounded.Image
-        entry.category == ExplorerCategory.ARCHIVE -> Icons.Rounded.Archive
-        entry.category == ExplorerCategory.DOCS -> Icons.Rounded.Description
-        else -> Icons.AutoMirrored.Rounded.InsertDriveFile
+        entry.isDirectory -> NineDmIcons.Folder
+        entry.category == ExplorerCategory.VIDEO -> NineDmIcons.VideoFile
+        entry.category == ExplorerCategory.AUDIO -> NineDmIcons.AudioFile
+        entry.category == ExplorerCategory.IMAGE -> NineDmIcons.Image
+        entry.category == ExplorerCategory.ARCHIVE -> NineDmIcons.FolderZip
+        entry.category == ExplorerCategory.DOCS -> NineDmIcons.Description
+        else -> NineDmIcons.InsertDriveFile
     }
     val tint = when {
         entry.isDirectory -> MaterialTheme.colorScheme.primary
@@ -488,12 +532,23 @@ private fun ExplorerEntryRow(
                 .padding(horizontal = 10.dp, vertical = if (compact) 7.dp else 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                imageVector = if (isSelected) Icons.Rounded.CheckCircle else icon,
-                contentDescription = null,
-                tint = if (isSelected) MaterialTheme.colorScheme.primary else tint,
-                modifier = Modifier.size(26.dp)
-            )
+            if (!isSelected && entry.category == ExplorerCategory.IMAGE && !entry.isDirectory) {
+                AsyncImage(
+                    model = Uri.parse(entry.uriString),
+                    contentDescription = entry.name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                )
+            } else {
+                Icon(
+                    imageVector = if (isSelected) Icons.Rounded.CheckCircle else icon,
+                    contentDescription = null,
+                    tint = if (isSelected) MaterialTheme.colorScheme.primary else tint,
+                    modifier = Modifier.size(28.dp)
+                )
+            }
             Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -514,7 +569,7 @@ private fun ExplorerEntryRow(
                 )
             }
             if (entry.isDirectory) {
-                Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Icon(NineDmIcons.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Box {
                 IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(34.dp)) {
@@ -524,7 +579,7 @@ private fun ExplorerEntryRow(
                     if (!entry.isDirectory) {
                         DropdownMenuItem(
                             text = { Text("Abrir") },
-                            leadingIcon = { Icon(Icons.Rounded.OpenInNew, contentDescription = null) },
+                            leadingIcon = { Icon(NineDmIcons.OpenInNew, contentDescription = null) },
                             onClick = { menuOpen = false; onTap() }
                         )
                         DropdownMenuItem(
@@ -534,13 +589,13 @@ private fun ExplorerEntryRow(
                         )
                         DropdownMenuItem(
                             text = { Text("Compactar (.zip)") },
-                            leadingIcon = { Icon(Icons.Rounded.FolderZip, contentDescription = null) },
+                            leadingIcon = { Icon(NineDmIcons.FolderZip, contentDescription = null) },
                             onClick = { menuOpen = false; onZip() }
                         )
                     }
                     DropdownMenuItem(
                         text = { Text("Renomear") },
-                        leadingIcon = { Icon(Icons.Rounded.DriveFileRenameOutline, contentDescription = null) },
+                        leadingIcon = { Icon(NineDmIcons.DriveFileRenameOutline, contentDescription = null) },
                         onClick = { menuOpen = false; onRename() }
                     )
                     HorizontalDivider()

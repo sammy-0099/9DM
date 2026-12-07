@@ -26,8 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.OpenInNew
+import com.example.ui.components.NineDmIcons
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -56,6 +55,7 @@ import com.example.data.db.DownloadFormat
 import com.example.data.prefs.ThemeMode
 import com.example.download.HlsQualityVariant
 import com.example.download.StreamInspectionResult
+import androidx.compose.ui.res.stringResource
 import com.example.ui.components.FormatBadge
 import com.example.ui.components.formatBytes
 import com.example.ui.theme.NineDmTheme
@@ -256,7 +256,7 @@ private fun FloatingDownloadOverlay(
                         onClick = onOpenFullApp,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(NineDmIcons.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("Abrir no 9DM")
                     }
@@ -316,7 +316,7 @@ private fun FloatingDownloadOverlay(
                                 .weight(1f)
                                 .height(46.dp)
                         ) {
-                            Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(NineDmIcons.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
                             Text("Abrir App")
                         }
@@ -326,11 +326,17 @@ private fun FloatingDownloadOverlay(
                                 .weight(1.3f)
                                 .height(46.dp)
                         ) {
-                            Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(NineDmIcons.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Baixar")
                         }
                     }
+                    Text(
+                        text = stringResource(R.string.made_by_boy_feljo),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.align(Alignment.CenterHorizontally)
+                    )
                 }
             }
         }

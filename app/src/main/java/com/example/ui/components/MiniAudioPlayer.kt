@@ -14,9 +14,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -29,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.db.MediaType
 import com.example.media.DeviceMediaRepository
 import com.example.player.PlaybackUiState
 
@@ -49,12 +48,12 @@ fun MiniAudioPlayer(
 
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(16.dp),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
         tonalElevation = 6.dp,
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .padding(horizontal = 12.dp, vertical = 4.dp)
             .clickable(onClick = onOpenFullPlayer)
             .testTag("mini_audio_player")
     ) {
@@ -62,14 +61,14 @@ fun MiniAudioPlayer(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 MediaThumbnailBox(
                     uriString = item.uriString,
-                    isVideo = false,
+                    isVideo = item.mediaType == MediaType.VIDEO,
                     deviceMediaRepo = deviceMediaRepo,
-                    modifier = Modifier.size(44.dp),
+                    modifier = Modifier.size(42.dp),
                     cornerRadius = 10.dp
                 )
                 Spacer(Modifier.width(10.dp))
@@ -81,7 +80,7 @@ fun MiniAudioPlayer(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = item.subtitle,
+                        text = if (item.mediaType == MediaType.VIDEO) "2º plano • ${item.subtitle}" else item.subtitle,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -94,14 +93,14 @@ fun MiniAudioPlayer(
                 ) {
                     IconButton(onClick = onTogglePlayPause) {
                         Icon(
-                            imageVector = if (playbackState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            imageVector = if (playbackState.isPlaying) NineDmIcons.Pause else Icons.Rounded.PlayArrow,
                             contentDescription = if (playbackState.isPlaying) "Pausar" else "Reproduzir",
                             tint = MaterialTheme.colorScheme.primary
                         )
                     }
                     if (playbackState.queue.size > 1) {
                         IconButton(onClick = onNext) {
-                            Icon(Icons.Rounded.SkipNext, contentDescription = "Próxima")
+                            Icon(NineDmIcons.SkipNext, contentDescription = "Próxima")
                         }
                     }
                     IconButton(onClick = onDismiss) {

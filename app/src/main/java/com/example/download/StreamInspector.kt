@@ -6,6 +6,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okio.Buffer
+import org.json.JSONObject
 import java.net.URL
 import java.net.URLDecoder
 import java.util.Locale
@@ -28,15 +30,28 @@ data class StreamInspectionResult(
     val contentLength: Long,
     val supportsRange: Boolean,
     val hlsVariants: List<HlsQualityVariant> = emptyList(),
-    val hasSeparateAudio: Boolean = false
-)
+    val hasSeparateAudio: Boolean = false,
+    val audioVariantUrl: String? = null,
+    val userAgent: String = StreamInspector.DEFAULT_USER_AGENT,
+    val referer: String = "",
+    val cookies: String = ""
+) {
+    fun serializeHeadersJson(): String {
+        val obj = JSONObject()
+        if (userAgent.isNotBlank()) obj.put("userAgent", userAgent)
+        if (referer.isNotBlank()) obj.put("referer", referer)
+        if (cookies.isNotBlank()) obj.put("cookies", cookies)
+        return obj.toString()
+    }
+}
 
 class StreamInspector(private val client: OkHttpClient) {
 
     suspend fun inspect(
         rawUrl: String,
         userAgent: String = DEFAULT_USER_AGENT,
-        referer: String = ""
+        referer: String = "",
+        cookies: String = ""
     ): Result<StreamInspectionResult> = withContext(Dispatchers.IO) {
         runCatching {
             val url = rawUrl.trim()
@@ -44,33 +59,41 @@ class StreamInspector(private val client: OkHttpClient) {
                 "URL inválida. Use um link http:// ou https://"
             }
 
-            val isLikelyM3u8 = url.substringBefore("?").lowercase(Locale.ROOT).endsWith(".m3u8")
+            val lowerNoQuery = url.substringBefore("?").lowercase(Locale.ROOT)
+            val isLikelyM3u8 = lowerNoQuery.endsWith(".m3u8") ||
+                lowerNoQuery.endsWith(".m3u") ||
+                url.contains("m3u8", ignoreCase = true)
 
-            val headReq = buildRequest(url, userAgent, referer).head().build()
             var contentType = ""
             var contentLength = -1L
             var acceptRanges = false
             var dispositionName: String? = null
 
-            runCatching {
-                client.newCall(headReq).execute().use { resp ->
-                    if (resp.isSuccessful) {
-                        contentType = resp.header("Content-Type").orEmpty().lowercase(Locale.ROOT)
-                        contentLength = resp.header("Content-Length")?.toLongOrNull() ?: -1L
-                        acceptRanges = resp.header("Accept-Ranges")?.contains("bytes", ignoreCase = true) == true
-                        dispositionName = parseContentDisposition(resp.header("Content-Disposition"))
+            // Fast HEAD probe when not clearly M3U8
+            if (!isLikelyM3u8) {
+                runCatching {
+                    val headReq = buildRequest(url, userAgent, referer, cookies).head().build()
+                    client.newCall(headReq).execute().use { resp ->
+                        if (resp.isSuccessful) {
+                            contentType = resp.header("Content-Type").orEmpty().lowercase(Locale.ROOT)
+                            contentLength = resp.header("Content-Length")?.toLongOrNull() ?: -1L
+                            acceptRanges = resp.header("Accept-Ranges")?.contains("bytes", ignoreCase = true) == true
+                            dispositionName = parseContentDisposition(resp.header("Content-Disposition"))
+                        }
                     }
                 }
             }
 
-            // If HEAD wasn't conclusive or if it's HLS/unknown, probe with GET (first bytes or playlist text)
             val looksHlsByHeader = contentType.contains("mpegurl") || contentType.contains("m3u8")
-            if (isLikelyM3u8 || looksHlsByHeader || contentType.isBlank()) {
-                val getReq = buildRequest(url, userAgent, referer).get().build()
+            val mightBePlaylistByLength = contentLength in 1L..524_288L && !contentType.startsWith("video/") && !contentType.startsWith("audio/")
+
+            if (isLikelyM3u8 || looksHlsByHeader || contentType.isBlank() || mightBePlaylistByLength) {
+                val getReq = buildRequest(url, userAgent, referer, cookies).get().build()
                 client.newCall(getReq).execute().use { resp ->
                     if (!resp.isSuccessful) {
                         error("Erro HTTP ${resp.code}: não foi possível acessar o link")
                     }
+                    val finalUrl = resp.request.url.toString()
                     val respType = resp.header("Content-Type").orEmpty().lowercase(Locale.ROOT)
                     if (contentType.isBlank()) contentType = respType
                     if (contentLength <= 0L) {
@@ -86,25 +109,41 @@ class StreamInspector(private val client: OkHttpClient) {
                     val body = resp.body
                     val source = body?.source()
                     if (source != null) {
-                        // Peek up to 256 KB to see if it's an M3U8 playlist
-                        val peekBytes = source.peek().readByteString(minOf(256L * 1024L, Long.MAX_VALUE))
-                        val textSample = peekBytes.utf8()
+                        // Safe peek up to 512 KB without ever throwing EOFException on small playlists
+                        val peekSource = source.peek()
+                        val buffer = Buffer()
+                        val maxPeek = 512L * 1024L
+                        while (buffer.size < maxPeek) {
+                            val read = peekSource.read(buffer, 8192L)
+                            if (read == -1L) break
+                        }
+                        val textSample = buffer.readUtf8()
+
                         if (textSample.trimStart().startsWith("#EXTM3U") ||
-                            isLikelyM3u8 ||
-                            respType.contains("mpegurl")
+                            looksHlsByHeader ||
+                            respType.contains("mpegurl") ||
+                            (isLikelyM3u8 && textSample.contains("#EXTINF", ignoreCase = true))
                         ) {
-                            val fullPlaylist = if (textSample.length < 256 * 1024) textSample else (body.string())
-                            val parsed = parseHlsPlaylist(url, fullPlaylist)
-                            val title = sanitizeTitle(dispositionName ?: extractFileNameFromUrl(url, "video_hls"))
+                            val fullPlaylist = if (textSample.length < 500_000) textSample else body.string()
+                            val parsed = parseHlsPlaylist(finalUrl, fullPlaylist)
+                            val title = sanitizeTitle(
+                                (dispositionName ?: extractFileNameFromUrl(finalUrl, "video_hls"))
+                                    .removeSuffix(".m3u8")
+                                    .removeSuffix(".m3u")
+                            )
                             return@runCatching StreamInspectionResult(
-                                normalizedUrl = url,
+                                normalizedUrl = finalUrl,
                                 suggestedTitle = title,
                                 format = DownloadFormat.HLS_M3U8,
                                 mimeType = "application/x-mpegURL",
                                 contentLength = -1L,
                                 supportsRange = true,
-                                hlsVariants = parsed.first,
-                                hasSeparateAudio = parsed.second
+                                hlsVariants = parsed.variants,
+                                hasSeparateAudio = parsed.audioUrl != null,
+                                audioVariantUrl = parsed.audioUrl,
+                                userAgent = userAgent,
+                                referer = referer,
+                                cookies = cookies
                             )
                         }
                     }
@@ -112,22 +151,21 @@ class StreamInspector(private val client: OkHttpClient) {
             }
 
             // Otherwise treat as direct MP4 / video / audio download
-            val pathLower = url.substringBefore("?").lowercase(Locale.ROOT)
             val isAudio = contentType.startsWith("audio/") ||
-                pathLower.endsWith(".mp3") ||
-                pathLower.endsWith(".m4a") ||
-                pathLower.endsWith(".aac") ||
-                pathLower.endsWith(".flac") ||
-                pathLower.endsWith(".ogg") ||
-                pathLower.endsWith(".wav")
+                lowerNoQuery.endsWith(".mp3") ||
+                lowerNoQuery.endsWith(".m4a") ||
+                lowerNoQuery.endsWith(".aac") ||
+                lowerNoQuery.endsWith(".flac") ||
+                lowerNoQuery.endsWith(".ogg") ||
+                lowerNoQuery.endsWith(".wav")
 
             val format = if (isAudio) DownloadFormat.AUDIO else DownloadFormat.MP4
             val fallbackExt = when {
-                pathLower.endsWith(".mp3") -> "mp3"
-                pathLower.endsWith(".m4a") -> "m4a"
-                pathLower.endsWith(".aac") -> "aac"
-                pathLower.endsWith(".mkv") -> "mkv"
-                pathLower.endsWith(".webm") -> "webm"
+                lowerNoQuery.endsWith(".mp3") -> "mp3"
+                lowerNoQuery.endsWith(".m4a") -> "m4a"
+                lowerNoQuery.endsWith(".aac") -> "aac"
+                lowerNoQuery.endsWith(".mkv") -> "mkv"
+                lowerNoQuery.endsWith(".webm") -> "webm"
                 isAudio -> "mp3"
                 else -> "mp4"
             }
@@ -145,43 +183,72 @@ class StreamInspector(private val client: OkHttpClient) {
                 format = format,
                 mimeType = resolvedMime,
                 contentLength = contentLength,
-                supportsRange = acceptRanges
+                supportsRange = acceptRanges,
+                userAgent = userAgent,
+                referer = referer,
+                cookies = cookies
             )
         }
     }
 
-    private fun parseHlsPlaylist(baseUrl: String, content: String): Pair<List<HlsQualityVariant>, Boolean> {
+    private data class ParsedHlsMaster(
+        val variants: List<HlsQualityVariant>,
+        val audioUrl: String?
+    )
+
+    private fun parseHlsPlaylist(baseUrl: String, content: String): ParsedHlsMaster {
         val lines = content.lines().map { it.trim() }
         val variants = mutableListOf<HlsQualityVariant>()
-        var hasSeparateAudio = false
+        var audioUrl: String? = null
+        var segmentCount = 0
+        var totalDurationSec = 0.0
 
         var i = 0
         while (i < lines.size) {
             val line = lines[i]
-            if (line.startsWith("#EXT-X-MEDIA:") && line.contains("TYPE=AUDIO")) {
-                hasSeparateAudio = true
-            }
-            if (line.startsWith("#EXT-X-STREAM-INF:")) {
+            if (line.startsWith("#EXTINF:")) {
+                segmentCount++
+                val sec = line.removePrefix("#EXTINF:").substringBefore(",").toDoubleOrNull() ?: 0.0
+                totalDurationSec += sec
+            } else if (line.startsWith("#EXT-X-MEDIA:") && line.contains("TYPE=AUDIO")) {
+                val uriMatch = Regex("URI=\"([^\"]+)\"").find(line)
+                if (uriMatch != null && audioUrl == null) {
+                    audioUrl = resolveUrl(baseUrl, uriMatch.groupValues[1])
+                }
+            } else if (line.startsWith("#EXT-X-STREAM-INF:")) {
                 val attrs = line.removePrefix("#EXT-X-STREAM-INF:")
-                val bandwidth = Regex("BANDWIDTH=(\\d+)").find(attrs)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+                val bandwidth = Regex("(?:AVERAGE-)?BANDWIDTH=(\\d+)").findAll(attrs)
+                    .mapNotNull { it.groupValues[1].toIntOrNull() }
+                    .maxOrNull() ?: 0
                 val resMatch = Regex("RESOLUTION=(\\d+)x(\\d+)").find(attrs)
                 val width = resMatch?.groupValues?.get(1)?.toIntOrNull() ?: 0
                 val height = resMatch?.groupValues?.get(2)?.toIntOrNull() ?: 0
+                val nameAttr = Regex("NAME=\"([^\"]+)\"").find(attrs)?.groupValues?.get(1)
+                val fps = Regex("FRAME-RATE=([\\d.]+)").find(attrs)?.groupValues?.get(1)?.toFloatOrNull()
 
-                // Find next non-comment URI line
                 var j = i + 1
                 while (j < lines.size && (lines[j].isEmpty() || lines[j].startsWith("#"))) {
                     j++
                 }
                 if (j < lines.size) {
                     val resolvedUrl = resolveUrl(baseUrl, lines[j])
-                    val resLabel = if (height > 0) "${height}p" else if (bandwidth > 0) "${bandwidth / 1000} kbps" else "Stream"
-                    val bwLabel = if (bandwidth > 0) String.format(Locale.US, "%.1f Mbps", bandwidth / 1_000_000f) else ""
-                    val label = listOf(resLabel, bwLabel).filter { it.isNotBlank() }.joinToString(" • ")
+                    val qualityTag = when {
+                        height >= 2160 -> "${height}p 4K"
+                        height >= 1080 -> "${height}p Full HD"
+                        height >= 720 -> "${height}p HD"
+                        height > 0 -> "${height}p"
+                        !nameAttr.isNullOrBlank() -> nameAttr
+                        bandwidth > 0 -> "${bandwidth / 1000} kbps"
+                        else -> "Stream"
+                    }
+                    val fpsTag = if (fps != null && fps > 35f) "${fps.toInt()}fps" else ""
+                    val bwTag = if (bandwidth > 0) String.format(Locale.US, "%.1f Mbps", bandwidth / 1_000_000f) else ""
+                    val label = listOf(qualityTag, fpsTag, bwTag).filter { it.isNotBlank() }.joinToString(" • ")
+
                     variants += HlsQualityVariant(
                         id = "v_${variants.size}_${height}_${bandwidth}",
                         label = label,
-                        resolution = if (width > 0 && height > 0) "${width}x${height}" else resLabel,
+                        resolution = if (height > 0) "${height}p" else if (bandwidth > 0) "${bandwidth / 1000}k" else "Auto",
                         width = width,
                         height = height,
                         bandwidth = bandwidth,
@@ -193,24 +260,31 @@ class StreamInspector(private val client: OkHttpClient) {
             i++
         }
 
-        val sorted = variants.distinctBy { "${it.height}_${it.bandwidth}" }
+        val sorted = variants.distinctBy { it.url }
             .sortedWith(compareByDescending<HlsQualityVariant> { it.height }.thenByDescending { it.bandwidth })
 
         return if (sorted.isNotEmpty()) {
-            sorted to hasSeparateAudio
+            ParsedHlsMaster(sorted, audioUrl)
         } else {
-            // Single media playlist directly
-            listOf(
-                HlsQualityVariant(
-                    id = "v_default",
-                    label = "Qualidade Padrão (HLS)",
-                    resolution = "Auto",
-                    width = 0,
-                    height = 0,
-                    bandwidth = 0,
-                    url = baseUrl
-                )
-            ) to false
+            val durMin = (totalDurationSec / 60.0).toInt()
+            val durSec = (totalDurationSec % 60.0).toInt()
+            val infoParts = mutableListOf("Qualidade Única (HLS)")
+            if (segmentCount > 0) infoParts += "$segmentCount partes"
+            if (totalDurationSec >= 1.0) infoParts += String.format(Locale.US, "%02d:%02d", durMin, durSec)
+            ParsedHlsMaster(
+                variants = listOf(
+                    HlsQualityVariant(
+                        id = "v_default",
+                        label = infoParts.joinToString(" • "),
+                        resolution = "HLS",
+                        width = 0,
+                        height = 0,
+                        bandwidth = 0,
+                        url = baseUrl
+                    )
+                ),
+                audioUrl = audioUrl
+            )
         }
     }
 
@@ -221,12 +295,26 @@ class StreamInspector(private val client: OkHttpClient) {
         return runCatching { URL(URL(baseUrl), relative).toString() }.getOrDefault(relative)
     }
 
-    private fun buildRequest(url: String, userAgent: String, referer: String): Request.Builder {
+    fun buildRequest(
+        url: String,
+        userAgent: String = DEFAULT_USER_AGENT,
+        referer: String = "",
+        cookies: String = ""
+    ): Request.Builder {
         val builder = Request.Builder()
             .url(url)
             .header("User-Agent", userAgent.ifBlank { DEFAULT_USER_AGENT })
+            .header("Accept", "*/*")
         if (referer.isNotBlank()) {
-            builder.header("Referer", referer.trim())
+            val ref = referer.trim()
+            builder.header("Referer", ref)
+            runCatching {
+                val u = URL(ref)
+                builder.header("Origin", "${u.protocol}://${u.host}${if (u.port > 0) ":${u.port}" else ""}")
+            }
+        }
+        if (cookies.isNotBlank()) {
+            builder.header("Cookie", cookies.trim())
         }
         return builder
     }

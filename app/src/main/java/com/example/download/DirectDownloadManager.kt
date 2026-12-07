@@ -7,6 +7,7 @@ import android.net.NetworkCapabilities
 import android.os.Environment
 import com.example.data.db.DownloadDao
 import com.example.data.db.DownloadEntity
+import com.example.data.db.DownloadFormat
 import com.example.data.db.DownloadStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -17,7 +18,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import okhttp3.OkHttpClient
-import okhttp3.Request
+import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.util.concurrent.ConcurrentHashMap
@@ -25,6 +26,7 @@ import java.util.concurrent.ConcurrentHashMap
 class DirectDownloadManager(
     private val context: Context,
     private val okHttpClient: OkHttpClient,
+    private val streamInspector: StreamInspector,
     private val downloadDao: DownloadDao
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -40,6 +42,16 @@ class DirectDownloadManager(
     val downloadsDir: File by lazy {
         val base = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir
         File(base, "9DM").apply { mkdirs() }
+    }
+
+    private val hlsNativeDownloader by lazy {
+        HlsNativeDownloader(
+            context = context,
+            okHttpClient = okHttpClient,
+            streamInspector = streamInspector,
+            downloadDao = downloadDao,
+            downloadsDir = downloadsDir
+        )
     }
 
     fun startOrResume(downloadId: String) {
@@ -82,6 +94,7 @@ class DirectDownloadManager(
                 runCatching { File(path).delete() }
                 runCatching { File("$path.part").delete() }
             }
+            hlsNativeDownloader.cleanupWorkDir(downloadId)
             downloadDao.deleteById(downloadId)
             scheduleNext()
         }
@@ -92,7 +105,6 @@ class DirectDownloadManager(
     private suspend fun scheduleNext() = queueMutex.withLock {
         if (activeJobs.size >= maxParallel) return@withLock
         val candidates = downloadDao.getActiveOrQueued()
-            .filter { it.format != com.example.data.db.DownloadFormat.HLS_M3U8 }
             .filter { !activeJobs.containsKey(it.id) }
             .sortedBy { it.createdAt }
 
@@ -119,6 +131,11 @@ class DirectDownloadManager(
                     return@launch
                 }
 
+                if (initialItem.format == DownloadFormat.HLS_M3U8) {
+                    hlsNativeDownloader.downloadHlsToFile(initialItem)
+                    return@launch
+                }
+
                 val targetFile = resolveTargetFile(initialItem)
                 val partFile = File("${targetFile.absolutePath}.part")
                 val existingBytes = if (partFile.exists()) partFile.length() else 0L
@@ -132,16 +149,14 @@ class DirectDownloadManager(
                     )
                 )
 
-                val reqBuilder = Request.Builder()
-                    .url(initialItem.url)
-                    .header("User-Agent", StreamInspector.DEFAULT_USER_AGENT)
+                val (ua, referer, cookies) = parseHeaders(initialItem.headersJson)
+                val reqBuilder = streamInspector.buildRequest(initialItem.url, ua, referer, cookies).get()
                 if (existingBytes > 0L) {
                     reqBuilder.header("Range", "bytes=$existingBytes-")
                 }
 
                 okHttpClient.newCall(reqBuilder.build()).execute().use { response ->
                     if (!response.isSuccessful && response.code != 206) {
-                        // If range not satisfiable (416), reset part file
                         if (response.code == 416 && partFile.exists()) {
                             partFile.delete()
                         }
@@ -245,6 +260,18 @@ class DirectDownloadManager(
         activeJobs[initialItem.id] = job
     }
 
+    private fun parseHeaders(json: String): Triple<String, String, String> {
+        if (json.isBlank()) return Triple(StreamInspector.DEFAULT_USER_AGENT, "", "")
+        return runCatching {
+            val obj = JSONObject(json)
+            Triple(
+                obj.optString("userAgent", StreamInspector.DEFAULT_USER_AGENT),
+                obj.optString("referer", ""),
+                obj.optString("cookies", "")
+            )
+        }.getOrDefault(Triple(StreamInspector.DEFAULT_USER_AGENT, "", ""))
+    }
+
     private fun resolveTargetFile(item: DownloadEntity): File {
         item.localFilePath?.let { existing ->
             val f = File(existing)
@@ -253,7 +280,7 @@ class DirectDownloadManager(
         val safeBase = item.title.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().ifBlank { "video_9dm" }
         val ext = when {
             safeBase.contains(".") && safeBase.substringAfterLast(".").length in 2..5 -> ""
-            item.format == com.example.data.db.DownloadFormat.AUDIO -> ".mp3"
+            item.format == DownloadFormat.AUDIO -> ".mp3"
             else -> ".mp4"
         }
         var candidate = File(downloadsDir, "$safeBase$ext")

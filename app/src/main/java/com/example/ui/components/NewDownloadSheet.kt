@@ -19,14 +19,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Clear
-import androidx.compose.material.icons.rounded.ContentPaste
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.ExpandLess
-import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.HighQuality
-import androidx.compose.material.icons.rounded.Link
-import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -68,8 +60,11 @@ import com.example.ui.viewmodel.LinkInspectionUiState
 @Composable
 fun NewDownloadSheet(
     initialUrl: String = "",
+    initialUserAgent: String = StreamInspector.DEFAULT_USER_AGENT,
+    initialReferer: String = "",
+    initialCookies: String = "",
     inspectionState: LinkInspectionUiState,
-    onInspectUrl: (url: String, userAgent: String, referer: String) -> Unit,
+    onInspectUrl: (url: String, userAgent: String, referer: String, cookies: String) -> Unit,
     onStartDownload: (StreamInspectionResult, String, HlsQualityVariant?) -> Unit,
     onBatchDownload: (String) -> Unit,
     onDismiss: () -> Unit
@@ -83,12 +78,13 @@ fun NewDownloadSheet(
     var customTitle by remember { mutableStateOf("") }
     var selectedVariant by remember { mutableStateOf<HlsQualityVariant?>(null) }
     var showAdvanced by remember { mutableStateOf(false) }
-    var userAgent by remember { mutableStateOf(StreamInspector.DEFAULT_USER_AGENT) }
-    var referer by remember { mutableStateOf("") }
+    var userAgent by remember(initialUserAgent) { mutableStateOf(initialUserAgent) }
+    var referer by remember(initialReferer) { mutableStateOf(initialReferer) }
+    var cookies by remember(initialCookies) { mutableStateOf(initialCookies) }
 
-    LaunchedEffect(initialUrl) {
+    LaunchedEffect(initialUrl, initialReferer, initialCookies) {
         if (initialUrl.isNotBlank()) {
-            onInspectUrl(initialUrl, userAgent, referer)
+            onInspectUrl(initialUrl, userAgent, referer, cookies)
         }
     }
 
@@ -130,13 +126,13 @@ fun NewDownloadSheet(
                     selected = mode == 0,
                     onClick = { mode = 0 },
                     shape = SegmentedButtonDefaults.itemShape(0, 2),
-                    icon = { Icon(Icons.Rounded.Link, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                    icon = { Icon(NineDmIcons.Link, contentDescription = null, modifier = Modifier.size(16.dp)) }
                 ) { Text("Link Único") }
                 SegmentedButton(
                     selected = mode == 1,
                     onClick = { mode = 1 },
                     shape = SegmentedButtonDefaults.itemShape(1, 2),
-                    icon = { Icon(Icons.Rounded.PlaylistAdd, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                    icon = { Icon(NineDmIcons.PlaylistAdd, contentDescription = null, modifier = Modifier.size(16.dp)) }
                 ) { Text("Vários Links") }
             }
 
@@ -163,7 +159,7 @@ fun NewDownloadSheet(
                             .weight(1f)
                             .height(46.dp)
                     ) {
-                        Icon(Icons.Rounded.ContentPaste, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(NineDmIcons.ContentPaste, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("Colar")
                     }
@@ -177,7 +173,7 @@ fun NewDownloadSheet(
                             .weight(1.3f)
                             .height(46.dp)
                     ) {
-                        Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(NineDmIcons.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("Baixar Tudo")
                     }
@@ -187,7 +183,7 @@ fun NewDownloadSheet(
                     value = urlText,
                     onValueChange = { urlText = it },
                     label = { Text("URL (.mp4 / .m3u8)") },
-                    leadingIcon = { Icon(Icons.Rounded.Link, contentDescription = null) },
+                    leadingIcon = { Icon(NineDmIcons.Link, contentDescription = null) },
                     trailingIcon = {
                         if (urlText.isNotBlank()) {
                             IconButton(onClick = { urlText = "" }) {
@@ -216,13 +212,13 @@ fun NewDownloadSheet(
                             .height(46.dp)
                             .testTag("paste_clipboard_button")
                     ) {
-                        Icon(Icons.Rounded.ContentPaste, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(NineDmIcons.ContentPaste, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("Colar")
                     }
 
                     Button(
-                        onClick = { onInspectUrl(urlText, userAgent, referer) },
+                        onClick = { onInspectUrl(urlText, userAgent, referer, cookies) },
                         enabled = urlText.isNotBlank() && inspectionState !is LinkInspectionUiState.Loading,
                         modifier = Modifier
                             .weight(1f)
@@ -248,11 +244,11 @@ fun NewDownloadSheet(
                     modifier = Modifier.align(Alignment.Start)
                 ) {
                     Icon(
-                        imageVector = if (showAdvanced) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                        imageVector = if (showAdvanced) NineDmIcons.ExpandLess else NineDmIcons.ExpandMore,
                         contentDescription = null
                     )
                     Spacer(Modifier.width(4.dp))
-                    Text("Cabeçalhos (Referer / User-Agent)")
+                    Text("Cabeçalhos (Referer / User-Agent / Cookie)")
                 }
 
                 AnimatedVisibility(visible = showAdvanced) {
@@ -273,6 +269,14 @@ fun NewDownloadSheet(
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.fillMaxWidth()
                         )
+                        OutlinedTextField(
+                            value = cookies,
+                            onValueChange = { cookies = it },
+                            label = { Text("Cookie") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                 }
 
@@ -288,7 +292,7 @@ fun NewDownloadSheet(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                                Icon(NineDmIcons.ErrorOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error)
                                 Text(inspectionState.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                             }
                         }
@@ -339,9 +343,9 @@ fun NewDownloadSheet(
 
                                 if (info.format == DownloadFormat.HLS_M3U8 && info.hlsVariants.isNotEmpty()) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(Icons.Rounded.HighQuality, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(16.dp))
+                                        Icon(NineDmIcons.HighQuality, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(6.dp))
-                                        Text("Qualidade HLS", style = MaterialTheme.typography.labelLarge)
+                                        Text("Qualidades Detectadas (${info.hlsVariants.size})", style = MaterialTheme.typography.labelLarge)
                                     }
 
                                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -383,7 +387,7 @@ fun NewDownloadSheet(
                                         .testTag("start_download_button"),
                                     shape = RoundedCornerShape(12.dp)
                                 ) {
-                                    Icon(Icons.Rounded.Download, contentDescription = null)
+                                    Icon(NineDmIcons.Download, contentDescription = null)
                                     Spacer(Modifier.width(8.dp))
                                     Text("Baixar Agora")
                                 }

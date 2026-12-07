@@ -23,18 +23,9 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.QueueMusic
-import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Repeat
-import androidx.compose.material.icons.rounded.RepeatOne
-import androidx.compose.material.icons.rounded.Shuffle
-import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material.icons.rounded.SkipPrevious
-import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.material.icons.rounded.Timer
+import com.example.ui.components.NineDmIcons
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -131,7 +122,7 @@ fun AudioPlayerScreen(
                 }
                 Text("9DM PLAYER", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                 IconButton(onClick = { showQueue = true }) {
-                    Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = "Fila")
+                    Icon(NineDmIcons.QueueMusic, contentDescription = "Fila")
                 }
             }
 
@@ -192,13 +183,13 @@ fun AudioPlayerScreen(
             ) {
                 IconButton(onClick = onToggleShuffle) {
                     Icon(
-                        Icons.Rounded.Shuffle,
+                        NineDmIcons.Shuffle,
                         contentDescription = "Aleatório",
                         tint = if (playbackState.shuffleEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 IconButton(onClick = onPrevious, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.Rounded.SkipPrevious, contentDescription = "Anterior", modifier = Modifier.size(32.dp))
+                    Icon(NineDmIcons.SkipPrevious, contentDescription = "Anterior", modifier = Modifier.size(32.dp))
                 }
                 FilledIconButton(
                     onClick = onTogglePlayPause,
@@ -210,17 +201,17 @@ fun AudioPlayerScreen(
                     modifier = Modifier.size(68.dp)
                 ) {
                     Icon(
-                        imageVector = if (playbackState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        imageVector = if (playbackState.isPlaying) NineDmIcons.Pause else Icons.Rounded.PlayArrow,
                         contentDescription = if (playbackState.isPlaying) "Pausar" else "Reproduzir",
                         modifier = Modifier.size(36.dp)
                     )
                 }
                 IconButton(onClick = onNext, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.Rounded.SkipNext, contentDescription = "Próxima", modifier = Modifier.size(32.dp))
+                    Icon(NineDmIcons.SkipNext, contentDescription = "Próxima", modifier = Modifier.size(32.dp))
                 }
                 IconButton(onClick = onCycleRepeat) {
                     Icon(
-                        imageVector = if (playbackState.repeatMode == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+                        imageVector = if (playbackState.repeatMode == Player.REPEAT_MODE_ONE) NineDmIcons.RepeatOne else NineDmIcons.Repeat,
                         contentDescription = "Repetir",
                         tint = if (playbackState.repeatMode != Player.REPEAT_MODE_OFF) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -246,7 +237,7 @@ fun AudioPlayerScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
-                            Icon(Icons.Rounded.GraphicEq, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+                            Icon(NineDmIcons.GraphicEq, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
                             Text("EQ: ${playbackState.eqPreset.label}", style = MaterialTheme.typography.labelMedium)
                         }
                     }
@@ -271,7 +262,7 @@ fun AudioPlayerScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
-                            Icon(Icons.Rounded.Speed, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(NineDmIcons.Speed, contentDescription = null, modifier = Modifier.size(16.dp))
                             Text("${playbackState.playbackSpeed}x", style = MaterialTheme.typography.labelMedium)
                         }
                     }
@@ -297,7 +288,7 @@ fun AudioPlayerScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
-                            Icon(Icons.Rounded.Timer, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(NineDmIcons.Timer, contentDescription = null, modifier = Modifier.size(16.dp))
                             val label = if (timerSec != null) formatDuration(timerSec * 1000L) else "Timer"
                             Text(label, style = MaterialTheme.typography.labelMedium)
                         }

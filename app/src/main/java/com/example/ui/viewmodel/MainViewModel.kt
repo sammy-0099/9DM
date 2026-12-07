@@ -58,6 +58,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val explorerRepo = container.phoneFileExplorerRepository
     private val settingsRepo = container.settingsRepository
     val playerManager = container.playerControllerManager
+    val adMobManager = container.adMobManager
 
     val allDownloads: StateFlow<List<DownloadEntity>> = downloadRepo.allDownloads
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -110,11 +111,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun inspectUrl(
         url: String,
         userAgent: String = StreamInspector.DEFAULT_USER_AGENT,
-        referer: String = ""
+        referer: String = "",
+        cookies: String = ""
     ) {
         viewModelScope.launch {
             _inspectionState.value = LinkInspectionUiState.Loading
-            val res = downloadRepo.inspectUrl(url, userAgent, referer)
+            val res = downloadRepo.inspectUrl(url, userAgent, referer, cookies)
             _inspectionState.value = res.fold(
                 onSuccess = { LinkInspectionUiState.Ready(it) },
                 onFailure = { LinkInspectionUiState.Error(it.localizedMessage ?: "Erro ao analisar URL") }
@@ -417,11 +419,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun openExplorerEntry(entry: PhoneExplorerEntry, onPlayInApp: (isVideo: Boolean) -> Unit) {
+    fun openExplorerEntry(
+        entry: PhoneExplorerEntry,
+        onPlayInApp: (isVideo: Boolean) -> Unit,
+        onOpenImage: (uriString: String, title: String) -> Unit
+    ) {
         val mime = entry.mimeType.lowercase()
         val ext = entry.name.substringAfterLast(".", "").lowercase()
         val isVideo = mime.startsWith("video/") || ext in setOf("mp4", "mkv", "webm", "mov", "avi", "3gp", "m4v", "ts")
         val isAudio = mime.startsWith("audio/") || ext in setOf("mp3", "m4a", "aac", "flac", "ogg", "wav", "opus")
+        val isImage = mime.startsWith("image/") || ext in setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "heif")
         when {
             isVideo -> {
                 playExternalUri(Uri.parse(entry.uriString), entry.name, isVideo = true)
@@ -430,6 +437,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             isAudio -> {
                 playExternalUri(Uri.parse(entry.uriString), entry.name, isVideo = false)
                 onPlayInApp(false)
+            }
+            isImage -> {
+                onOpenImage(entry.uriString, entry.name)
             }
             else -> explorerRepo.openExternally(entry)
         }

@@ -25,13 +25,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.DarkMode
-import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.material.icons.rounded.Storage
-import androidx.compose.material.icons.rounded.ViewCompact
-import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -50,11 +43,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import com.example.R
 import com.example.data.prefs.AccentPreset
 import com.example.data.prefs.AppSettings
 import com.example.data.prefs.ThemeMode
+import com.example.ui.components.NineDmIcons
 import com.example.ui.components.formatBytes
 import com.example.ui.viewmodel.StorageStats
 import kotlin.math.roundToInt
@@ -106,7 +103,7 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(Icons.Rounded.NotificationsActive, contentDescription = null)
+                        Icon(NineDmIcons.NotificationsActive, contentDescription = null)
                         Text("Notificações desativadas", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                         Button(onClick = { notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }) {
                             Text("Permitir")
@@ -124,7 +121,7 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Icon(Icons.Rounded.DarkMode, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Icon(NineDmIcons.DarkMode, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                             Text("Tema Escuro", style = MaterialTheme.typography.titleSmall)
                         }
                         Switch(
@@ -138,8 +135,9 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Icon(Icons.Rounded.ViewCompact, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                            Icon(NineDmIcons.ViewCompact, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Spacer(Modifier.size(10.dp))
                             Text("Design Compacto", style = MaterialTheme.typography.titleSmall)
                         }
                         Switch(checked = settings.compactUi, onCheckedChange = onSetCompactUi)
@@ -147,7 +145,7 @@ fun SettingsScreen(
 
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Icon(Icons.Rounded.Palette, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Icon(NineDmIcons.Palette, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                             Text("Cor de Destaque", style = MaterialTheme.typography.titleSmall)
                         }
                         Row(
@@ -194,7 +192,7 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Icon(Icons.Rounded.Wifi, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Icon(NineDmIcons.Wifi, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                             Text("Somente Wi-Fi", style = MaterialTheme.typography.titleSmall)
                         }
                         Switch(checked = settings.wifiOnly, onCheckedChange = onSetWifiOnly)
@@ -207,7 +205,7 @@ fun SettingsScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Icon(Icons.Rounded.Speed, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
+                                Icon(NineDmIcons.Speed, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
                                 Text("Downloads simultâneos", style = MaterialTheme.typography.titleSmall)
                             }
                             Text("${settings.maxParallelDownloads}x", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
@@ -231,7 +229,7 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Icon(Icons.Rounded.Storage, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary)
+                            Icon(NineDmIcons.Storage, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary)
                             Text("Armazenamento 9DM", style = MaterialTheme.typography.titleSmall)
                         }
                         TextButton(onClick = onRefreshStorage) { Text("Atualizar") }
@@ -252,13 +250,21 @@ fun SettingsScreen(
             }
 
             SettingsCard {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("9DM • com.ninedm.boy", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("v1.0", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("9DM • com.ninedm.boy", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("v1.0", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    }
+                    Text(
+                        text = stringResource(R.string.made_by_boy_feljo),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
                 }
             }
         }

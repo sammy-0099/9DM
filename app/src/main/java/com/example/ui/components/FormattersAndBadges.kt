@@ -13,9 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AudioFile
-import androidx.compose.material.icons.rounded.VideoFile
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -193,7 +190,7 @@ fun MediaThumbnailBox(
             )
         } else {
             Icon(
-                imageVector = if (isVideo) Icons.Rounded.VideoFile else Icons.Rounded.AudioFile,
+                imageVector = if (isVideo) NineDmIcons.VideoFile else NineDmIcons.AudioFile,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f),
                 modifier = Modifier.size(28.dp)

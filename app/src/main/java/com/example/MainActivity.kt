@@ -1,36 +1,32 @@
 package com.example
 
+import android.Manifest
+import android.app.Activity
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.Folder
-import androidx.compose.material.icons.outlined.LibraryMusic
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
@@ -53,28 +49,38 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.example.data.db.DownloadFormat
 import com.example.data.db.DownloadStatus
 import com.example.data.db.MediaType
 import com.example.data.prefs.ThemeMode
+import com.example.download.StreamInspector
+import com.example.ui.components.AdMobBanner
 import com.example.ui.components.MiniAudioPlayer
 import com.example.ui.components.NewDownloadSheet
+import com.example.ui.components.NineDmIcons
 import com.example.ui.components.formatSpeed
 import com.example.ui.screens.AudioPlayerScreen
+import com.example.ui.screens.BrowserScreen
 import com.example.ui.screens.DeviceMediaScreen
 import com.example.ui.screens.DownloadsScreen
 import com.example.ui.screens.FilesScreen
+import com.example.ui.screens.ImageViewerScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.VideoPlayerScreen
 import com.example.ui.theme.NineDmTheme
@@ -82,12 +88,22 @@ import com.example.ui.viewmodel.MainViewModel
 
 private object Routes {
     const val DOWNLOADS = "downloads"
+    const val BROWSER = "browser"
     const val FILES = "files"
     const val DEVICE_MEDIA = "device_media"
     const val SETTINGS = "settings"
     const val AUDIO_PLAYER = "audio_player"
     const val VIDEO_PLAYER = "video_player"
+    const val IMAGE_VIEWER = "image_viewer"
 }
+
+private enum class ExternalOpenKind { AUDIO, VIDEO, IMAGE }
+
+private data class PendingExternalOpen(
+    val uri: Uri,
+    val title: String,
+    val kind: ExternalOpenKind
+)
 
 private data class BottomNavTab(
     val route: String,
@@ -99,7 +115,7 @@ private data class BottomNavTab(
 
 class MainActivity : ComponentActivity() {
 
-    private var pendingExternalMedia: Triple<Uri, String, Boolean>? by mutableStateOf(null)
+    private var pendingExternalMedia: PendingExternalOpen? by mutableStateOf(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -131,8 +147,7 @@ class MainActivity : ComponentActivity() {
     private fun handleIncomingIntent(intent: Intent?) {
         if (intent?.action == Intent.ACTION_VIEW) {
             val uri = intent.data ?: return
-            val mime = intent.type ?: contentResolver.getType(uri).orEmpty()
-            val isVideo = !mime.startsWith("audio/")
+            val mime = (intent.type ?: contentResolver.getType(uri).orEmpty()).lowercase()
             var title = uri.lastPathSegment ?: "Mídia"
             runCatching {
                 contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
@@ -142,7 +157,15 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
-            pendingExternalMedia = Triple(uri, title, isVideo)
+            val ext = title.substringAfterLast(".", "").lowercase()
+            val kind = when {
+                mime.startsWith("image/") || ext in setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "heif") ->
+                    ExternalOpenKind.IMAGE
+                mime.startsWith("audio/") || ext in setOf("mp3", "m4a", "aac", "flac", "ogg", "wav", "opus") ->
+                    ExternalOpenKind.AUDIO
+                else -> ExternalOpenKind.VIDEO
+            }
+            pendingExternalMedia = PendingExternalOpen(uri, title, kind)
         }
     }
 }
@@ -151,9 +174,11 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun NineDmAppRoot(
     viewModel: MainViewModel,
-    pendingExternalMedia: Triple<Uri, String, Boolean>?,
+    pendingExternalMedia: PendingExternalOpen?,
     onConsumeExternalMedia: () -> Unit
 ) {
+    val context = LocalContext.current
+    val activity = context as? Activity
     val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -172,6 +197,25 @@ private fun NineDmAppRoot(
 
     var showNewDownloadSheet by remember { mutableStateOf(false) }
     var prefillUrl by remember { mutableStateOf("") }
+    var prefillUserAgent by remember { mutableStateOf(StreamInspector.DEFAULT_USER_AGENT) }
+    var prefillReferer by remember { mutableStateOf("") }
+    var prefillCookies by remember { mutableStateOf("") }
+
+    val notifPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { }
+
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
 
     LaunchedEffect(Unit) {
         viewModel.messages.collect { msg ->
@@ -180,9 +224,22 @@ private fun NineDmAppRoot(
     }
 
     LaunchedEffect(pendingExternalMedia) {
-        pendingExternalMedia?.let { (uri, title, isVideo) ->
-            viewModel.playExternalUri(uri, title, isVideo)
-            navController.navigate(if (isVideo) Routes.VIDEO_PLAYER else Routes.AUDIO_PLAYER)
+        pendingExternalMedia?.let { req ->
+            when (req.kind) {
+                ExternalOpenKind.IMAGE -> {
+                    val encodedUri = Uri.encode(req.uri.toString())
+                    val encodedTitle = Uri.encode(req.title)
+                    navController.navigate("${Routes.IMAGE_VIEWER}?uri=$encodedUri&title=$encodedTitle")
+                }
+                ExternalOpenKind.AUDIO -> {
+                    viewModel.playExternalUri(req.uri, req.title, isVideo = false)
+                    navController.navigate(Routes.AUDIO_PLAYER)
+                }
+                ExternalOpenKind.VIDEO -> {
+                    viewModel.playExternalUri(req.uri, req.title, isVideo = true)
+                    navController.navigate(Routes.VIDEO_PLAYER)
+                }
+            }
             onConsumeExternalMedia()
         }
     }
@@ -190,7 +247,9 @@ private fun NineDmAppRoot(
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = navBackStackEntry?.destination
     val currentRoute = currentDestination?.route
-    val isFullPlayerRoute = currentRoute == Routes.AUDIO_PLAYER || currentRoute == Routes.VIDEO_PLAYER
+    val isFullMediaRoute = currentRoute == Routes.AUDIO_PLAYER ||
+        currentRoute == Routes.VIDEO_PLAYER ||
+        currentRoute?.startsWith(Routes.IMAGE_VIEWER) == true
 
     val activeDownloads = remember(downloads) {
         downloads.filter { it.status == DownloadStatus.DOWNLOADING }
@@ -199,10 +258,11 @@ private fun NineDmAppRoot(
 
     val tabs = remember {
         listOf(
-            BottomNavTab(Routes.DOWNLOADS, "Downloads", Icons.Rounded.Download, Icons.Outlined.Download, "nav_downloads"),
-            BottomNavTab(Routes.FILES, "Arquivos", Icons.Rounded.Folder, Icons.Outlined.Folder, "nav_files"),
-            BottomNavTab(Routes.DEVICE_MEDIA, "Player", Icons.Rounded.LibraryMusic, Icons.Outlined.LibraryMusic, "nav_device_media"),
-            BottomNavTab(Routes.SETTINGS, "Ajustes", Icons.Rounded.Settings, Icons.Outlined.Settings, "nav_settings")
+            BottomNavTab(Routes.DOWNLOADS, "Downloads", NineDmIcons.Download, NineDmIcons.DownloadOutline, "nav_downloads"),
+            BottomNavTab(Routes.BROWSER, "Browser", NineDmIcons.Language, NineDmIcons.Language, "nav_browser"),
+            BottomNavTab(Routes.FILES, "Arquivos", NineDmIcons.Folder, NineDmIcons.FolderOutline, "nav_files"),
+            BottomNavTab(Routes.DEVICE_MEDIA, "Player", NineDmIcons.LibraryMusic, NineDmIcons.LibraryMusic, "nav_device_media"),
+            BottomNavTab(Routes.SETTINGS, "Ajustes", Icons.Rounded.Settings, Icons.Rounded.Settings, "nav_settings")
         )
     }
 
@@ -210,7 +270,7 @@ private fun NineDmAppRoot(
         contentWindowInsets = WindowInsets.safeDrawing,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            if (!isFullPlayerRoute) {
+            if (!isFullMediaRoute && currentRoute != Routes.BROWSER) {
                 CenterAlignedTopAppBar(
                     title = {
                         Row(
@@ -246,7 +306,7 @@ private fun NineDmAppRoot(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
-                                        Icon(Icons.Rounded.Speed, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(13.dp))
+                                        Icon(NineDmIcons.Speed, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(13.dp))
                                         Text(
                                             text = formatSpeed(totalSpeed).ifBlank { "${activeDownloads.size}x" },
                                             style = MaterialTheme.typography.labelSmall,
@@ -268,6 +328,9 @@ private fun NineDmAppRoot(
                 FloatingActionButton(
                     onClick = {
                         prefillUrl = ""
+                        prefillUserAgent = StreamInspector.DEFAULT_USER_AGENT
+                        prefillReferer = ""
+                        prefillCookies = ""
                         viewModel.resetInspection()
                         showNewDownloadSheet = true
                     },
@@ -280,18 +343,26 @@ private fun NineDmAppRoot(
             }
         },
         bottomBar = {
-            if (!isFullPlayerRoute) {
+            if (!isFullMediaRoute) {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    if (playbackState.currentItem != null && playbackState.currentItem?.mediaType == MediaType.AUDIO) {
+                    val activeMedia = playbackState.currentItem
+                    if (activeMedia != null) {
                         MiniAudioPlayer(
                             playbackState = playbackState,
                             deviceMediaRepo = viewModel.deviceMediaRepo,
-                            onOpenFullPlayer = { navController.navigate(Routes.AUDIO_PLAYER) },
+                            onOpenFullPlayer = {
+                                if (activeMedia.mediaType == MediaType.VIDEO) {
+                                    navController.navigate(Routes.VIDEO_PLAYER)
+                                } else {
+                                    navController.navigate(Routes.AUDIO_PLAYER)
+                                }
+                            },
                             onTogglePlayPause = { viewModel.playerManager.togglePlayPause() },
                             onNext = { viewModel.playerManager.skipNext() },
                             onDismiss = { viewModel.playerManager.dismissMiniPlayer() }
                         )
                     }
+                    AdMobBanner()
                     NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                         tabs.forEach { tab ->
                             val selected = currentDestination?.hierarchy?.any { it.route == tab.route } == true
@@ -312,7 +383,13 @@ private fun NineDmAppRoot(
                                         contentDescription = tab.label
                                     )
                                 },
-                                label = { Text(tab.label) },
+                                label = {
+                                    Text(
+                                        text = tab.label,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                },
                                 modifier = Modifier.testTag(tab.testTag)
                             )
                         }
@@ -337,6 +414,9 @@ private fun NineDmAppRoot(
                         compactUi = settings.compactUi,
                         onOpenNewDownload = { url ->
                             prefillUrl = url
+                            prefillUserAgent = StreamInspector.DEFAULT_USER_AGENT
+                            prefillReferer = ""
+                            prefillCookies = ""
                             viewModel.resetInspection()
                             showNewDownloadSheet = true
                         },
@@ -353,6 +433,19 @@ private fun NineDmAppRoot(
                             } else {
                                 navController.navigate(Routes.VIDEO_PLAYER)
                             }
+                        }
+                    )
+                }
+
+                composable(Routes.BROWSER) {
+                    BrowserScreen(
+                        onDownloadDetectedLink = { url, ua, referer, cookies ->
+                            prefillUrl = url
+                            prefillUserAgent = ua
+                            prefillReferer = referer
+                            prefillCookies = cookies
+                            viewModel.resetInspection()
+                            showNewDownloadSheet = true
                         }
                     )
                 }
@@ -392,9 +485,15 @@ private fun NineDmAppRoot(
                         onDeleteExplorerEntries = viewModel::deleteExplorerEntries,
                         onCompressExplorerZip = viewModel::compressExplorerEntriesToZip,
                         onOpenExplorerEntry = { entry ->
-                            viewModel.openExplorerEntry(entry) { isVideo ->
-                                navController.navigate(if (isVideo) Routes.VIDEO_PLAYER else Routes.AUDIO_PLAYER)
-                            }
+                            viewModel.openExplorerEntry(
+                                entry = entry,
+                                onPlayInApp = { isVideo ->
+                                    navController.navigate(if (isVideo) Routes.VIDEO_PLAYER else Routes.AUDIO_PLAYER)
+                                },
+                                onOpenImage = { uriStr, imgTitle ->
+                                    navController.navigate("${Routes.IMAGE_VIEWER}?uri=${Uri.encode(uriStr)}&title=${Uri.encode(imgTitle)}")
+                                }
+                            )
                         },
                         onShareExplorerEntry = viewModel::shareExplorerEntry
                     )
@@ -458,14 +557,32 @@ private fun NineDmAppRoot(
                     VideoPlayerScreen(
                         player = viewModel.playerManager.getPlayer(),
                         playbackState = playbackState,
-                        onBack = {
-                            viewModel.playerManager.pauseIfPlaying()
+                        onBack = { keepPlaying ->
+                            if (!keepPlaying) {
+                                viewModel.playerManager.pauseIfPlaying()
+                            }
                             navController.popBackStack()
                         },
                         onTogglePlayPause = { viewModel.playerManager.togglePlayPause() },
                         onSeekTo = { viewModel.playerManager.seekTo(it) },
                         onSeekBy = { viewModel.playerManager.seekBy(it) },
                         onSetSpeed = { viewModel.playerManager.setSpeed(it) }
+                    )
+                }
+
+                composable(
+                    route = "${Routes.IMAGE_VIEWER}?uri={uri}&title={title}",
+                    arguments = listOf(
+                        navArgument("uri") { type = NavType.StringType; defaultValue = "" },
+                        navArgument("title") { type = NavType.StringType; defaultValue = "Imagem" }
+                    )
+                ) { backStack ->
+                    val uriArg = backStack.arguments?.getString("uri").orEmpty()
+                    val titleArg = backStack.arguments?.getString("title").orEmpty().ifBlank { "Imagem" }
+                    ImageViewerScreen(
+                        uriString = uriArg,
+                        title = titleArg,
+                        onBack = { navController.popBackStack() }
                     )
                 }
             }
@@ -475,10 +592,21 @@ private fun NineDmAppRoot(
     if (showNewDownloadSheet) {
         NewDownloadSheet(
             initialUrl = prefillUrl,
+            initialUserAgent = prefillUserAgent,
+            initialReferer = prefillReferer,
+            initialCookies = prefillCookies,
             inspectionState = inspectionState,
             onInspectUrl = viewModel::inspectUrl,
-            onStartDownload = viewModel::startDownload,
-            onBatchDownload = viewModel::enqueueBatchUrls,
+            onStartDownload = { info, title, variant ->
+                viewModel.startDownload(info, title, variant)
+                viewModel.adMobManager.onDownloadStarted(activity)
+                showNewDownloadSheet = false
+            },
+            onBatchDownload = { raw ->
+                viewModel.enqueueBatchUrls(raw)
+                viewModel.adMobManager.onDownloadStarted(activity)
+                showNewDownloadSheet = false
+            },
             onDismiss = { showNewDownloadSheet = false }
         )
     }

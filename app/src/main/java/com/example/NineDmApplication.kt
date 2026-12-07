@@ -1,6 +1,7 @@
 package com.example
 
 import android.app.Application
+import com.example.ads.AdMobManager
 import com.example.data.db.NineDmDatabase
 import com.example.data.prefs.SettingsRepository
 import com.example.download.DirectDownloadManager
@@ -9,6 +10,7 @@ import com.example.download.Media3DownloadHub
 import com.example.download.MediaExporter
 import com.example.download.StreamInspector
 import com.example.media.DeviceMediaRepository
+import com.example.media.PhoneFileExplorerRepository
 import com.example.player.PlayerControllerManager
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
@@ -19,6 +21,7 @@ class AppContainer(application: Application) {
     val localMediaDao = database.localMediaDao()
 
     val settingsRepository = SettingsRepository(application)
+    val adMobManager = AdMobManager(application)
 
     val okHttpClient: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
@@ -29,7 +32,7 @@ class AppContainer(application: Application) {
 
     val streamInspector = StreamInspector(okHttpClient)
     val media3DownloadHub = Media3DownloadHub(application)
-    val directDownloadManager = DirectDownloadManager(application, okHttpClient, downloadDao)
+    val directDownloadManager = DirectDownloadManager(application, okHttpClient, streamInspector, downloadDao)
     val mediaExporter = MediaExporter(application, media3DownloadHub)
 
     val downloadRepository = DownloadRepository(
@@ -42,7 +45,7 @@ class AppContainer(application: Application) {
     )
 
     val deviceMediaRepository = DeviceMediaRepository(application, localMediaDao)
-    val phoneFileExplorerRepository = com.example.media.PhoneFileExplorerRepository(application)
+    val phoneFileExplorerRepository = PhoneFileExplorerRepository(application)
     val playerControllerManager = PlayerControllerManager(application, media3DownloadHub)
 }
 
@@ -53,5 +56,6 @@ class NineDmApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        container.adMobManager.initializeAsync()
     }
 }

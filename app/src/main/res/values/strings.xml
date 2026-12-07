@@ -3,4 +3,10 @@
     <string name="floating_download_label">Baixar com 9DM</string>
     <string name="notification_channel_downloads">Downloads 9DM</string>
     <string name="notification_channel_playback">Player 9DM</string>
+    <string name="made_by_boy_feljo">Feito por Boy Feljo</string>
+
+    <!-- Google AdMob Official Test IDs (substitua pelos seus IDs de produção no painel AdMob) -->
+    <string name="admob_app_id">ca-app-pub-3940256099942544~3347511713</string>
+    <string name="admob_banner_id">ca-app-pub-3940256099942544/6300978111</string>
+    <string name="admob_interstitial_id">ca-app-pub-3940256099942544/1033173712</string>
 </resources>
