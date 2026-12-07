@@ -1,0 +1,25 @@
+<resources>
+    <string name="app_name">9DM</string>
+    <string name="tab_downloads">Downloads</string>
+    <string name="tab_files">Arquivos</string>
+    <string name="tab_media">Celular</string>
+    <string name="tab_settings">Ajustes</string>
+    <string name="new_download">Novo Download</string>
+    <string name="paste_link_hint">Cole o link MP4 ou M3U8 aqui…</string>
+    <string name="paste_from_clipboard">Colar</string>
+    <string name="analyze_link">Analisar Link</string>
+    <string name="start_download">Baixar Agora</string>
+    <string name="empty_downloads_title">Nenhum download ainda</string>
+    <string name="empty_downloads_subtitle">Cole uma URL de vídeo MP4 ou stream HLS (.m3u8) para baixar com velocidade máxima e assistir offline.</string>
+    <string name="empty_files_title">Sua biblioteca está vazia</string>
+    <string name="empty_files_subtitle">Os vídeos e áudios concluídos aparecerão aqui para organizar, renomear, compartilhar ou reproduzir.</string>
+    <string name="empty_music_title">Nenhuma música adicionada</string>
+    <string name="empty_music_subtitle">Conecte a pasta de Músicas do celular ou selecione faixas de áudio para ouvir com o player em segundo plano.</string>
+    <string name="empty_video_title">Nenhum vídeo do celular</string>
+    <string name="empty_video_subtitle">Importe vídeos da galeria ou conecte uma pasta do dispositivo para assistir no player integrado.</string>
+    <string name="connect_folder">Conectar Pasta</string>
+    <string name="import_gallery_videos">Galeria de Vídeos</string>
+    <string name="pick_media_files">Escolher Arquivos</string>
+    <string name="notification_channel_downloads">Downloads 9DM</string>
+    <string name="notification_channel_playback">Player de Mídia 9DM</string>
+</resources>

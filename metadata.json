@@ -1,0 +1,6 @@
+{
+  "name": "9DM",
+  "description": "Gerenciador de downloads MP4 e HLS (M3U8) com gerenciador de arquivos salvos e player completo de músicas e vídeos do celular.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
